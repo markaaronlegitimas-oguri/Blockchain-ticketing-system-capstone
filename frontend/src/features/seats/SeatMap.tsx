@@ -63,7 +63,7 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
         <Typography variant="overline">Stage</Typography>
       </Box>
 
-      {tiers.map((t) => (
+        {[...tiers].sort((a, b) => b.tier - a.tier).map((t) => (
         <Box key={t.slotId}>
           <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
             {t.name} · {t.price} ETH · {t.seats.filter((s) => s.status === 'available').length} of {t.capacity} available

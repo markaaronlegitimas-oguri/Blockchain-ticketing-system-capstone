@@ -44,7 +44,7 @@ interface Summary {
   events: EventStat[];
 }
 
-type ReportKind = 'sales' | 'attendance';
+type ReportKind = 'sales' | 'attendance' | 'attendance-monthly';
 
 const STAFF_ROLES = ['organizer', 'staff', 'admin'];
 
@@ -173,6 +173,16 @@ const DashboardPage: React.FC = () => {
             sx={{ textTransform: 'none', fontWeight: 'bold', borderRadius: 2 }}
           >
             {downloading === 'attendance' ? 'Preparing...' : 'Attendance report (CSV)'}
+          </Button>
+                    <Button
+            size="small"
+            variant="outlined"
+            startIcon={<DownloadIcon />}
+            disabled={downloading !== null}
+            onClick={() => downloadReport('attendance-monthly')}
+            sx={{ textTransform: 'none', fontWeight: 'bold', borderRadius: 2 }}
+          >
+            {downloading === 'attendance-monthly' ? 'Preparing...' : 'Monthly attendance (CSV)'}
           </Button>
         </Box>
       </Box>
