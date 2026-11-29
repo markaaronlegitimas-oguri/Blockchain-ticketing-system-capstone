@@ -86,7 +86,7 @@ app.post('/api/tickets/check-in', requireAuth, requireRole('staff', 'admin'), as
   }
 
   try {
-    const { data: ticket, error: findError } = await supabase
+        const { data: ticket, error: findError } = await supabase
       .from('tickets')
       .select('*')
       .eq('qr_code', qrCode)
@@ -94,12 +94,13 @@ app.post('/api/tickets/check-in', requireAuth, requireRole('staff', 'admin'), as
 
     if (findError || !ticket) {
       return res.status(404).json({ error: 'Ticket not found' });
-          // Block entry if the event was cancelled
+    }
+
+    // Block entry if the event was cancelled
     const { data: evRow } = await supabase
       .from('events').select('cancelled_at').eq('id', ticket.event_id).maybeSingle();
     if (evRow?.cancelled_at) {
       return res.status(409).json({ error: 'This event was cancelled. Entry is not allowed.' });
-    }
     }
 
     if (ticket.status === 'used') {
@@ -110,9 +111,10 @@ app.post('/api/tickets/check-in', requireAuth, requireRole('staff', 'admin'), as
     }
 
     // Only flip sold -> used. If two scans race, exactly one of them updates a row.
+    const checkedInAt = new Date().toISOString();
     const { error: updateError, count } = await supabase
       .from('tickets')
-      .update({ status: 'used' }, { count: 'exact' })
+      .update({ status: 'used', checked_in_at: checkedInAt }, { count: 'exact' })
       .eq('id', ticket.id)
       .eq('status', 'sold');
 
@@ -120,7 +122,7 @@ app.post('/api/tickets/check-in', requireAuth, requireRole('staff', 'admin'), as
     if (!count) {
       return res.status(409).json({ error: 'Ticket already checked in' });
     }
-    const updated = { ...ticket, status: 'used' };
+    const updated = { ...ticket, status: 'used', checked_in_at: checkedInAt };
 
     // Tell the ticket holder they were checked in (fire-and-forget, never blocks the scan)
     notify(ticket.owner_id, {
