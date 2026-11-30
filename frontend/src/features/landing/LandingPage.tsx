@@ -1,4 +1,4 @@
-import { alpha, Box, Button, Card, CardContent, Chip, Container, Divider, Stack, Typography, useTheme } from '@mui/material';
+import { alpha, Box, Button, Card, CardContent, Chip, Divider, Stack, Typography, useTheme } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import EventSeatIcon from '@mui/icons-material/EventSeat';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
@@ -40,14 +40,13 @@ export default function LandingPage() {
   const theme = useTheme();
 
   return (
-    <Container maxWidth="lg" sx={{ py: { xs: 2, md: 5 } }}>
-      {/* Hero Banner with Concert Glow & Interactive Digital Pass Showcase */}
+    <Box sx={{ width: '100%', maxWidth: '100%', overflowX: 'hidden' }}>
       <Box
         sx={{
           position: 'relative',
           overflow: 'hidden',
           borderRadius: 4,
-          p: { xs: 3, sm: 4, md: 6 },
+          p: { xs: 2.5, sm: 4, md: 6 },
           mb: 6,
           border: 1,
           borderColor: alpha(theme.palette.secondary.main, 0.3),
@@ -64,23 +63,30 @@ export default function LandingPage() {
             alignItems: 'center',
           }}
         >
-          {/* Left Column: Headline & CTA */}
-          <Stack spacing={2.5} alignItems="flex-start">
+          <Stack spacing={2.5} alignItems="flex-start" sx={{ minWidth: 0 }}>
             <Chip
               icon={<BoltIcon sx={{ color: '#ff4081 !important' }} />}
               label="Powered by Ethereum Sepolia Smart Contracts"
               variant="outlined"
               sx={{
+                height: 'auto',
+                py: 0.5,
+                maxWidth: '100%',
                 borderColor: alpha('#ff4081', 0.5),
                 bgcolor: alpha('#ff4081', 0.08),
                 fontWeight: 600,
+                '& .MuiChip-label': {
+                  display: 'block',
+                  whiteSpace: 'normal',
+                  lineHeight: 1.3,
+                },
               }}
             />
 
             <Typography
               variant="h3"
               sx={{
-                fontSize: { xs: '2rem', sm: '2.5rem', md: '3.1rem' },
+                fontSize: { xs: '1.85rem', sm: '2.5rem', md: '3.1rem' },
                 fontWeight: 800,
                 lineHeight: 1.15,
               }}
@@ -103,14 +109,7 @@ export default function LandingPage() {
             </Typography>
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ width: { xs: '100%', sm: 'auto' }, pt: 1 }}>
-              <Button
-                size="large"
-                variant="contained"
-                color="secondary"
-                component={RouterLink}
-                to="/events"
-                sx={{ fontWeight: 700, px: 3 }}
-              >
+              <Button size="large" variant="contained" color="secondary" component={RouterLink} to="/events" sx={{ fontWeight: 700, px: 3 }}>
                 Browse events
               </Button>
               <Button size="large" variant="outlined" href="#get-started" sx={{ px: 3 }}>
@@ -118,9 +117,7 @@ export default function LandingPage() {
               </Button>
             </Stack>
           </Stack>
-
-          {/* Right Column: Visual Digital Concert Pass Mockup */}
-          <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'center', minWidth: 0 }}>
             <Box
               sx={{
                 width: '100%',
@@ -131,18 +128,9 @@ export default function LandingPage() {
                 borderColor: alpha('#ff4081', 0.45),
                 bgcolor: alpha('#0f1021', 0.92),
                 boxShadow: `0 20px 50px ${alpha('#e91e63', 0.25)}`,
-                transform: { md: 'rotate(-1.5deg)' },
-                transition: 'transform 0.25s ease',
-                '&:hover': { transform: 'rotate(0deg) translateY(-4px)' },
               }}
             >
-              <Box
-                sx={{
-                  p: 2.5,
-                  background: 'linear-gradient(135deg, #3f51b5 0%, #e91e63 100%)',
-                  color: '#fff',
-                }}
-              >
+              <Box sx={{ p: 2.5, background: 'linear-gradient(135deg, #3f51b5 0%, #e91e63 100%)', color: '#fff' }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
                   <Typography variant="caption" sx={{ letterSpacing: 1.2, fontWeight: 700, opacity: 0.9 }}>
                     OFFICIAL DIGITAL PASS
@@ -186,17 +174,7 @@ export default function LandingPage() {
                       One-Time Dynamic QR
                     </Typography>
                   </Box>
-                  <Box
-                    sx={{
-                      p: 1,
-                      borderRadius: 1.5,
-                      bgcolor: '#fff',
-                      color: '#0f1021',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
+                  <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: '#fff', color: '#0f1021', display: 'flex' }}>
                     <QrCode2Icon sx={{ fontSize: 44 }} />
                   </Box>
                 </Stack>
@@ -206,18 +184,9 @@ export default function LandingPage() {
         </Box>
       </Box>
 
-      {/* Feature Cards with Colored Icon Badges */}
       <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(4, 1fr)' }, mb: 8 }}>
         {FEATURES.map((f) => (
-          <Card
-            key={f.title}
-            variant="outlined"
-            sx={{
-              borderRadius: 3,
-              transition: 'transform 0.2s ease, border-color 0.2s ease',
-              '&:hover': { transform: 'translateY(-4px)', borderColor: f.color },
-            }}
-          >
+          <Card key={f.title} variant="outlined" sx={{ borderRadius: 3 }}>
             <CardContent sx={{ p: 3 }}>
               <Box
                 sx={{
@@ -245,25 +214,18 @@ export default function LandingPage() {
         ))}
       </Box>
 
-      {/* Tutorial Video + 3-Step Onboarding */}
       <Box id="get-started" sx={{ display: 'grid', gap: 4, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'start' }}>
-        <Box>
-          <Typography variant="h4" fontWeight={700} gutterBottom>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h4" fontWeight={700} gutterBottom sx={{ fontSize: { xs: '1.5rem', md: '2.125rem' } }}>
             Tutorial video
           </Typography>
-          <Box
-            component="video"
-            controls
-            preload="metadata"
-            poster="/tutorial-poster.png"
-            sx={{ width: '100%', borderRadius: 3, bgcolor: 'black', aspectRatio: '16 / 9' }}
-          >
+          <Box component="video" controls preload="metadata" poster="/tutorial-poster.png" sx={{ width: '100%', borderRadius: 3, bgcolor: 'black', aspectRatio: '16 / 9' }}>
             <source src="/tutorial.mp4" type="video/mp4" />
             Your browser does not support the video tag.
           </Box>
         </Box>
-                <Box>
-          <Typography variant="h4" fontWeight={700} gutterBottom>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h4" fontWeight={700} gutterBottom sx={{ fontSize: { xs: '1.5rem', md: '2.125rem' } }}>
             Get started in 3 steps
           </Typography>
           <WalletOnboardingSteps />
@@ -271,6 +233,6 @@ export default function LandingPage() {
       </Box>
 
       <HelpDeskWidget />
-    </Container>
+    </Box>
   );
 }
