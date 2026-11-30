@@ -1,92 +1,84 @@
-import React, { useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
-import { alpha, AppBar, Box, Button, Chip, IconButton, Toolbar, Tooltip, Typography, useTheme } from '@mui/material';
-import MusicNoteIcon from '@mui/icons-material/MusicNote';
-import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
-import DarkModeIcon from '@mui/icons-material/DarkMode';
-import LightModeIcon from '@mui/icons-material/LightMode';
-import NavLinks from './NavLinks';
-import { useColorMode } from '../app/ColorMode';
-import { useAuth } from '../features/auth/AuthContext';
-import LoginRegisterModal from '../features/auth/LoginRegisterModal';
-import { useWallet } from '../features/wallet/WalletProvider';
-import NotificationBell from '../features/notifications/NotificationBell';
-import { formatEth, shortAddress } from '../lib/format';
+import { useState } from 'react';
+import { Alert, Box, Button, Fab, Paper, Stack, TextField, Typography } from '@mui/material';
+import SupportAgentIcon from '@mui/icons-material/SupportAgent';
+import CloseIcon from '@mui/icons-material/Close';
 
-const TopBar: React.FC = () => {
-  const theme = useTheme();
-  const { mode, toggle } = useColorMode();
-  const { user, isAuthenticated, logout } = useAuth();
-  const wallet = useWallet();
-  const [loginOpen, setLoginOpen] = useState(false);
-
-  return (
-    <AppBar
-      position="sticky"
-      color="inherit"
-      elevation={0}
-      sx={{
-        borderBottom: 1,
-        borderColor: 'divider',
-        backdropFilter: 'blur(10px)',
-        bgcolor: alpha(theme.palette.background.default, 0.88),
-      }}
-    >
-      <Toolbar sx={{ gap: 2, flexWrap: 'wrap', py: 1 }}>
-        <Box
-          component={RouterLink}
-          to="/events"
-          sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'inherit', textDecoration: 'none' }}
-        >
-          <MusicNoteIcon color="secondary" />
-          <Typography variant="h6" sx={{ fontWeight: 800, lineHeight: 1.1 }}>
-            Progressive Music Philippines
-          </Typography>
-        </Box>
-
-        <NavLinks />
-        <Box sx={{ flexGrow: 1 }} />
-
-        {wallet.isConnected ? (
-          <Chip
-            icon={<AccountBalanceWalletIcon />}
-            variant="outlined"
-            label={`${shortAddress(wallet.account)} · ${formatEth(wallet.balance)}${wallet.isOrganizer ? ' · owner' : ''}`}
-          />
-        ) : (
-          <Button
-            variant="outlined"
-            startIcon={<AccountBalanceWalletIcon />}
-            onClick={wallet.connect}
-            disabled={wallet.connecting}
-          >
-            Connect wallet
-          </Button>
-        )}
-
-        {isAuthenticated ? (
-          <>
-            <NotificationBell />
-            <Chip size="small" label={`${user?.email ?? 'Signed in'} · ${user?.role ?? ''}`} />
-            <Button size="small" variant="outlined" onClick={logout}>
-              Log out
-            </Button>
-          </>
-        ) : (
-          <Button variant="contained" color="secondary" onClick={() => setLoginOpen(true)}>
-            Log in / Register
-          </Button>
-        )}
-
-        <Tooltip title={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
-          <IconButton onClick={toggle} aria-label="Toggle color mode">
-            {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
-          </IconButton>
-        </Tooltip>
-      </Toolbar>
-      <LoginRegisterModal open={loginOpen} onClose={() => setLoginOpen(false)} />
-    </AppBar>
-  );
+type Props = {
+  /** Save the message somewhere (e.g. a Supabase table). If omitted, a mailto link is opened. */
+  onSend?: (payload: { name: string; email: string; message: string }) => Promise<void>;
+  supportEmail?: string;
 };
 
-export default TopBar;
+const FAQ = [
+  { q: 'How do I create a wallet?', a: 'Follow the 3 steps in the guide on this page: create MetaMask, switch to Sepolia, connect.' },
+  { q: 'Do I pay real money?', a: 'No. The system runs on the Sepolia test network and uses test ETH only.' },
+  { q: 'The page is slow at first.', a: 'The server sleeps when idle. Wait 30 to 60 seconds and refresh.' },
+];
+
+export default function HelpDeskWidget({ onSend, supportEmail = 'your-team-email@example.com' }: Props) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [status, setStatus] = useState<'idle' | 'sent' | 'error'>('idle');
+
+  const send = async () => {
+    if (!message.trim()) return;
+    try {
+      if (onSend) {
+        await onSend({ name, email, message });
+      } else {
+        window.location.href = `mailto:${supportEmail}?subject=${encodeURIComponent('Help desk message')}&body=${encodeURIComponent(message)}`;
+      }
+      setStatus('sent');
+      setMessage('');
+    } catch {
+      setStatus('error');
+    }
+  };
+
+  return (
+    <Box sx={{ position: 'fixed', right: 16, bottom: 16, zIndex: (t) => t.zIndex.tooltip }}>
+      {open && (
+        <Paper elevation={6} sx={{ width: { xs: 'calc(100vw - 32px)', sm: 340 }, maxHeight: '70vh', overflow: 'auto', p: 2, mb: 1 }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Typography variant="subtitle1" fontWeight={700}>
+              Quick help
+            </Typography>
+            <Button size="small" onClick={() => setOpen(false)} aria-label="Close help">
+              <CloseIcon fontSize="small" />
+            </Button>
+          </Stack>
+          <Stack spacing={1} sx={{ my: 1 }}>
+            {FAQ.map((f) => (
+              <Box key={f.q}>
+                <Typography variant="body2" fontWeight={600}>
+                  {f.q}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {f.a}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
+          <Stack spacing={1}>
+            <TextField size="small" label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+            <TextField size="small" label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <TextField size="small" label="Your message" multiline minRows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
+            <Button variant="contained" onClick={send} disabled={!message.trim()}>
+              Send message
+            </Button>
+            {status === 'sent' && <Alert severity="success">Message sent. We will reply as soon as we can.</Alert>}
+            {status === 'error' && <Alert severity="error">Could not send. Please try again.</Alert>}
+          </Stack>
+        </Paper>
+      )}
+      <Fab color="primary" variant="extended" onClick={() => setOpen((o) => !o)} aria-label="Open help desk">
+        <SupportAgentIcon sx={{ mr: { xs: 0, sm: 1 } }} />
+        <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+          Help
+        </Box>
+      </Fab>
+    </Box>
+  );
+}
