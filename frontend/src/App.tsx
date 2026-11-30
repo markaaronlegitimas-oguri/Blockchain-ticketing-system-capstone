@@ -8,6 +8,7 @@ import EventsPage from './features/events/EventsPage';
 import MyTicketsPage from './features/tickets/MyTicketsPage';
 import DashboardPage from './features/dashboard/DashboardPage';
 import ScannerPage from './features/scanner/ScannerPage';
+import LandingPage from './features/landing/LandingPage';
 
 const App: React.FC = () => (
   <ColorModeProvider>
@@ -16,7 +17,7 @@ const App: React.FC = () => (
         <BrowserRouter>
           <Routes>
             <Route element={<AppShell />}>
-              <Route index element={<Navigate to="/events" replace />} />
+              <Route index element={<LandingPage />} />
               <Route path="events" element={<EventsPage />} />
               <Route path="tickets" element={<MyTicketsPage />} />
               <Route path="dashboard" element={<DashboardPage />} />
