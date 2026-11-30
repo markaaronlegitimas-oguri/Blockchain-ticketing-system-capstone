@@ -18,34 +18,63 @@ const QUICK_QUESTIONS = [
 ];
 
 function getAutoReply(input: string): string {
-  const q = input.toLowerCase();
+  const q = input.toLowerCase().trim();
 
-  if (q.includes('create') || q.includes('metamask') || q.includes('install')) {
-    return 'To create a MetaMask wallet: 1) Install the MetaMask browser extension or mobile app from metamask.io. 2) Click "Create a new wallet", set a password, and safely save your 12-word Secret Recovery Phrase.';
+  // Greetings
+  if (/^(hi|hello|hey|kumusta|kamusta|good morning|good afternoon|good evening|yo)\b/.test(q)) {
+    return 'Hello! Welcome to Progressive Music Philippines. How can I help you with your MetaMask wallet, Sepolia test ETH, or concert tickets today?';
   }
-  if (q.includes('sepolia') || q.includes('network') || q.includes('testnet')) {
-    return 'To switch to Sepolia: Open MetaMask, click the network selector at the top-left, enable "Show test networks", and select "Sepolia".';
+
+  // MetaMask setup
+  if (q.includes('create') || q.includes('metamask') || q.includes('install') || q.includes('wallet')) {
+    if (q.includes('switch') || q.includes('disconnect') || q.includes('change')) {
+      return 'To switch or disconnect your wallet: Click your connected wallet badge (0x...) in the top bar, then select "Switch wallet" or "Disconnect wallet".';
+    }
+    return 'To create a MetaMask wallet: 1) Install the MetaMask extension or mobile app from metamask.io. 2) Click "Create a new wallet", set a password, and save your 12-word Secret Recovery Phrase.';
   }
-  if (q.includes('eth') || q.includes('faucet') || q.includes('money') || q.includes('free') || q.includes('balance')) {
-    return 'This app uses Sepolia test ETH (no real money). You can claim free test ETH from a Sepolia PoW/Alchemy faucet using your 0x wallet address, or ask the organizer/team for test tokens.';
+
+  // Sepolia / Network
+  if (q.includes('sepolia') || q.includes('network') || q.includes('testnet') || q.includes('chain')) {
+    return 'To switch to Sepolia: Open MetaMask, click the network selector at the top-left, enable "Show test networks", and choose "Sepolia".';
   }
-  if (q.includes('buy') || q.includes('ticket') || q.includes('seat')) {
+
+  // Test ETH / Faucet / Payment
+  if (q.includes('eth') || q.includes('faucet') || q.includes('money') || q.includes('pay') || q.includes('balance') || q.includes('gas')) {
+    return 'This system uses Sepolia test ETH (no real money). You can request free test ETH from a Sepolia faucet using your 0x address, or message the organizer team for test tokens.';
+  }
+
+  // Buying tickets / Seat map
+  if (q.includes('buy') || q.includes('ticket') || q.includes('seat') || q.includes('event') || q.includes('book') || q.includes('reserve')) {
     return 'To buy a ticket: 1) Click "Log in / Register" and sign in. 2) Click "Connect wallet" in the top bar. 3) Go to "Browse events", pick your tier and seat, and confirm the transaction in MetaMask.';
   }
-  if (q.includes('switch') || q.includes('disconnect') || q.includes('change wallet')) {
-    return 'To switch or disconnect your wallet: Click your connected wallet badge (0x...) in the top navigation bar, then choose "Switch wallet" or "Disconnect wallet".';
-  }
-  if (q.includes('qr') || q.includes('scan') || q.includes('gate')) {
-    return 'After purchase, open "My tickets" to view your unique QR code. Present it at the venue gate—each QR code can only be scanned once.';
-  }
-  if (q.includes('refund') || q.includes('cancel')) {
-    return 'You can cancel an unused ticket in "My tickets" before the event ends. The smart contract escrow will automatically refund your test ETH.';
-  }
-  if (q.includes('slow') || q.includes('load') || q.includes('sleep')) {
-    return 'If the server was idle, it may take 30–60 seconds to wake up on your first request. Just wait a moment and refresh the page.';
+
+  // QR Code / Gate scanning
+  if (q.includes('qr') || q.includes('scan') || q.includes('gate') || q.includes('entry') || q.includes('validate')) {
+    return 'After purchase, open "My tickets" to view your unique QR code. Present it at the venue entrance—each QR code works only once to prevent duplicate entries.';
   }
 
-  return 'Thanks for reaching out! For wallet setup, install MetaMask, switch to the Sepolia Testnet, and click "Connect wallet" after logging in. You can also check the 3-step guide and tutorial video right on this page.';
+  // Cancel / Refund
+  if (q.includes('refund') || q.includes('cancel')) {
+    return 'You can cancel an unused ticket in "My tickets" before the event ends. The smart contract escrow will automatically return your test ETH.';
+  }
+
+  // Account / Login / Roles
+  if (q.includes('login') || q.includes('log in') || q.includes('register') || q.includes('account') || q.includes('role') || q.includes('organizer')) {
+    return 'Click "Log in / Register" in the top-right corner to sign in as an Attendee, Staff, or Organizer. After logging in, connect your MetaMask wallet to interact with the blockchain.';
+  }
+
+  // About the system / Blockchain / Capstone
+  if (q.includes('blockchain') || q.includes('smart contract') || q.includes('system') || q.includes('capstone') || q.includes('who made') || q.includes('about')) {
+    return 'Progressive Music Philippines uses Ethereum Sepolia smart contracts to issue tamper-proof concert tickets with one-time QR verification and automated escrow refunds.';
+  }
+
+  // Server cold start
+  if (q.includes('slow') || q.includes('load') || q.includes('sleep') || q.includes('error')) {
+    return 'If the backend server was idle, it takes around 30–60 seconds to wake up on the first request. Please wait a moment and refresh the page.';
+  }
+
+  // Off-topic / Unrecognized questions
+  return `I'm the Progressive Music Philippines Help Desk assistant, so I can only answer questions related to events, ticket purchases, QR verification, and MetaMask/Sepolia setup. If you need assistance with "${input}", please check our 3-step guide on this page or reach out directly to our event organizers!`;
 }
 
 export default function HelpDeskWidget() {
