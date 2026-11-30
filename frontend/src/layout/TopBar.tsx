@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { alpha, AppBar, Box, Button, Chip, IconButton, Toolbar, Tooltip, Typography, useTheme } from '@mui/material';
 import MusicNoteIcon from '@mui/icons-material/MusicNote';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
@@ -15,10 +15,13 @@ import { formatEth, shortAddress } from '../lib/format';
 
 const TopBar: React.FC = () => {
   const theme = useTheme();
+  const location = useLocation();
   const { mode, toggle } = useColorMode();
   const { user, isAuthenticated, logout } = useAuth();
   const wallet = useWallet();
   const [loginOpen, setLoginOpen] = useState(false);
+
+  const isLandingPage = location.pathname === '/';
 
   return (
     <AppBar
@@ -42,7 +45,7 @@ const TopBar: React.FC = () => {
           py: 1,
         }}
       >
-        {/* Left group: Brand + NavLinks */}
+        {/* Left group: Brand + NavLinks (hidden on landing page '/') */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, md: 2 }, flexWrap: 'wrap' }}>
           <Box
             component={RouterLink}
@@ -62,7 +65,7 @@ const TopBar: React.FC = () => {
             </Typography>
           </Box>
 
-          <NavLinks />
+          {!isLandingPage && <NavLinks />}
         </Box>
 
         {/* Right group: Wallet (auth-only) + Auth Controls + Theme Toggle */}
