@@ -1,8 +1,25 @@
 import React, { useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
-import { alpha, AppBar, Box, Button, Chip, IconButton, Toolbar, Tooltip, Typography, useTheme } from '@mui/material';
+import {
+  alpha,
+  AppBar,
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
+  Toolbar,
+  Tooltip,
+  Typography,
+  useTheme,
+} from '@mui/material';
 import MusicNoteIcon from '@mui/icons-material/MusicNote';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
+import LinkOffIcon from '@mui/icons-material/LinkOff';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import NavLinks from './NavLinks';
@@ -21,12 +38,24 @@ const TopBar: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
   const wallet = useWallet();
   const [loginOpen, setLoginOpen] = useState(false);
+  const [walletMenuAnchor, setWalletMenuAnchor] = useState<null | HTMLElement>(null);
 
   const isLandingPage = location.pathname === '/';
 
   const handleLogout = () => {
+    setWalletMenuAnchor(null);
     logout();
     navigate('/');
+  };
+
+  const handleSwitchWallet = async () => {
+    setWalletMenuAnchor(null);
+    await wallet.switchWallet();
+  };
+
+  const handleDisconnectWallet = async () => {
+    setWalletMenuAnchor(null);
+    await wallet.disconnect();
   };
 
   return (
@@ -78,12 +107,36 @@ const TopBar: React.FC = () => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', ml: 'auto' }}>
           {isAuthenticated && (
             wallet.isConnected ? (
-              <Chip
-                size="small"
-                icon={<AccountBalanceWalletIcon />}
-                variant="outlined"
-                label={`${shortAddress(wallet.account)} · ${formatEth(wallet.balance)}${wallet.isOrganizer ? ' · owner' : ''}`}
-              />
+              <>
+                <Tooltip title="Switch or disconnect wallet">
+                  <Chip
+                    size="small"
+                    icon={<AccountBalanceWalletIcon />}
+                    variant="outlined"
+                    clickable
+                    onClick={(e) => setWalletMenuAnchor(e.currentTarget)}
+                    label={`${shortAddress(wallet.account)} · ${formatEth(wallet.balance)}${wallet.isOrganizer ? ' · owner' : ''}`}
+                  />
+                </Tooltip>
+                <Menu
+                  anchorEl={walletMenuAnchor}
+                  open={Boolean(walletMenuAnchor)}
+                  onClose={() => setWalletMenuAnchor(null)}
+                >
+                  <MenuItem onClick={handleSwitchWallet} disabled={wallet.connecting}>
+                    <ListItemIcon>
+                      <SwapHorizIcon fontSize="small" />
+                    </ListItemIcon>
+                    <ListItemText>Switch wallet</ListItemText>
+                  </MenuItem>
+                  <MenuItem onClick={handleDisconnectWallet}>
+                    <ListItemIcon>
+                      <LinkOffIcon fontSize="small" />
+                    </ListItemIcon>
+                    <ListItemText>Disconnect wallet</ListItemText>
+                  </MenuItem>
+                </Menu>
+              </>
             ) : (
               <Button
                 size="small"
