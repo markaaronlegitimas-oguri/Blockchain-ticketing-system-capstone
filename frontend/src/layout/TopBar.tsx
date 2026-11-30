@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link as RouterLink, useLocation } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { alpha, AppBar, Box, Button, Chip, IconButton, Toolbar, Tooltip, Typography, useTheme } from '@mui/material';
 import MusicNoteIcon from '@mui/icons-material/MusicNote';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
@@ -16,12 +16,18 @@ import { formatEth, shortAddress } from '../lib/format';
 const TopBar: React.FC = () => {
   const theme = useTheme();
   const location = useLocation();
+  const navigate = useNavigate();
   const { mode, toggle } = useColorMode();
   const { user, isAuthenticated, logout } = useAuth();
   const wallet = useWallet();
   const [loginOpen, setLoginOpen] = useState(false);
 
   const isLandingPage = location.pathname === '/';
+
+  const handleLogout = () => {
+    logout();
+    navigate('/');
+  };
 
   return (
     <AppBar
@@ -99,7 +105,7 @@ const TopBar: React.FC = () => {
                 label={`${user?.email ?? 'Signed in'} · ${user?.role ?? ''}`}
                 sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
               />
-              <Button size="small" variant="outlined" onClick={logout}>
+              <Button size="small" variant="outlined" onClick={handleLogout}>
                 Log out
               </Button>
             </>
