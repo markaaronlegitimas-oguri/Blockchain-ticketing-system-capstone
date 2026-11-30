@@ -24,6 +24,8 @@ export interface WalletValue {
   connecting: boolean;
   error: string | null;
   connect: () => Promise<void>;
+  switchWallet: () => Promise<void>;
+  disconnect: () => Promise<void>;
 }
 
 const WalletContext = createContext<WalletValue>({
@@ -36,7 +38,11 @@ const WalletContext = createContext<WalletValue>({
   connecting: false,
   error: null,
   connect: async () => {},
+  switchWallet: async () => {},
+  disconnect: async () => {},
 });
+
+const DISCONNECTED_KEY = 'pmp_wallet_disconnected';
 
 /** Reads the wallet state from MetaMask. With askUser=false it never opens a popup. */
 async function readSession(eth: any, askUser: boolean): Promise<WalletSession | null> {
@@ -84,7 +90,14 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (askUser) setError('MetaMask is not installed in this browser.');
       return;
     }
-    if (askUser) setConnecting(true);
+    if (!askUser && sessionStorage.getItem(DISCONNECTED_KEY) === '1') {
+      setSession(null);
+      return;
+    }
+    if (askUser) {
+      sessionStorage.removeItem(DISCONNECTED_KEY);
+      setConnecting(true);
+    }
     try {
       const next = await readSession(eth, askUser);
       setSession(next);
@@ -104,6 +117,47 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const connect = useCallback(() => refresh(true), [refresh]);
+
+  const switchWallet = useCallback(async () => {
+    const eth = window.ethereum;
+    if (!eth) {
+      setError('MetaMask is not installed in this browser.');
+      return;
+    }
+    sessionStorage.removeItem(DISCONNECTED_KEY);
+    setConnecting(true);
+    try {
+      await eth.request({
+        method: 'wallet_requestPermissions',
+        params: [{ eth_accounts: {} }],
+      });
+      await refresh(true);
+    } catch (e: any) {
+      if (e?.code !== 4001) {
+        setError(e?.message || 'Could not switch wallet.');
+      }
+    } finally {
+      setConnecting(false);
+    }
+  }, [refresh]);
+
+  const disconnect = useCallback(async () => {
+    const eth = window.ethereum;
+    sessionStorage.setItem(DISCONNECTED_KEY, '1');
+    linkedKey.current = null;
+    setSession(null);
+    setError(null);
+    if (eth?.request) {
+      try {
+        await eth.request({
+          method: 'wallet_revokePermissions',
+          params: [{ eth_accounts: {} }],
+        });
+      } catch {
+        // Older MetaMask versions ignore revokePermissions; local disconnect still works.
+      }
+    }
+  }, []);
 
   // Pick up an already-authorised wallet and follow account / network changes.
   useEffect(() => {
@@ -144,8 +198,10 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       connecting,
       error,
       connect,
+      switchWallet,
+      disconnect,
     }),
-    [session, connecting, error, connect]
+    [session, connecting, error, connect, switchWallet, disconnect]
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
