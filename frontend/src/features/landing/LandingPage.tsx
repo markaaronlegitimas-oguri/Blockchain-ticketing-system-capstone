@@ -1,4 +1,5 @@
-import { alpha, Box, Button, Card, CardContent, Chip, Divider, Stack, Typography, useTheme } from '@mui/material';
+import { useState } from 'react';
+import { alpha, Box, Button, Card, CardContent, Chip, Divider, Stack, Tab, Tabs, Typography, useTheme } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import EventSeatIcon from '@mui/icons-material/EventSeat';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
@@ -16,13 +17,12 @@ const FEATURES = [
     icon: <EventSeatIcon />,
     color: '#7c4dff',
   },
-    {
+  {
     title: 'Flexible & safe payment',
     text: 'Pay easily via GCash, Maya, QRPh, or MetaMask—secured by Ethereum Sepolia smart contract escrow.',
     icon: <VerifiedUserIcon />,
     color: '#00e676',
   },
-
   {
     title: 'QR tickets',
     text: 'Each ticket has a unique QR code that works only once at the gate.',
@@ -39,6 +39,8 @@ const FEATURES = [
 
 export default function LandingPage() {
   const theme = useTheme();
+  const [videoTab, setVideoTab] = useState<'gcash' | 'metamask'>('gcash');
+
 
   return (
     <Box sx={{ width: '100%', maxWidth: '100%', overflowX: 'hidden' }}>
@@ -215,13 +217,32 @@ export default function LandingPage() {
         ))}
       </Box>
 
-      <Box id="get-started" sx={{ display: 'grid', gap: 4, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'start' }}>
+            <Box id="get-started" sx={{ display: 'grid', gap: 4, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'start' }}>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="h4" fontWeight={700} gutterBottom sx={{ fontSize: { xs: '1.5rem', md: '2.125rem' } }}>
-            Tutorial video
+            Tutorial videos
           </Typography>
-          <Box component="video" controls preload="metadata" poster="/tutorial-poster.png" sx={{ width: '100%', borderRadius: 3, bgcolor: 'black', aspectRatio: '16 / 9' }}>
-            <source src="/tutorial.mp4" type="video/mp4" />
+          <Tabs
+            value={videoTab}
+            onChange={(_, val) => setVideoTab(val)}
+            textColor="secondary"
+            indicatorColor="secondary"
+            sx={{ mb: 1.5 }}
+          >
+            <Tab value="gcash" label="1. GCash / Maya / QRPh" sx={{ fontWeight: 700, textTransform: 'none' }} />
+            <Tab value="metamask" label="2. MetaMask (Optional)" sx={{ fontWeight: 700, textTransform: 'none' }} />
+          </Tabs>
+          <Box
+            key={videoTab}
+            component="video"
+            controls
+            preload="metadata"
+            sx={{ width: '100%', borderRadius: 3, bgcolor: 'black', aspectRatio: '16 / 9' }}
+          >
+            <source
+              src={videoTab === 'gcash' ? '/tutorial-gcash.webm' : '/tutorial-metamask.webm'}
+              type="video/webm"
+            />
             Your browser does not support the video tag.
           </Box>
         </Box>
