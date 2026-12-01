@@ -5,11 +5,13 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
+  LinearProgress,
   Radio,
   Stack,
   TextField,
@@ -82,7 +84,14 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
 
   if (!tier) return null;
 
-  const phpAmount = PHP_EQUIVALENT[(tier as any).tier ?? 0] ?? 500;
+  const tierIndex =
+    (tier as any).tier ??
+    (tier.slot_name.toLowerCase().includes('vip')
+      ? 2
+      : tier.slot_name.toLowerCase().includes('premium')
+      ? 1
+      : 0);
+  const phpAmount = PHP_EQUIVALENT[tierIndex] ?? 500;
   const isFiat = selected !== 'metamask';
 
   return (
@@ -90,6 +99,31 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
       <DialogTitle sx={{ fontWeight: 800 }}>Choose Payment Method</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
+          {busy && (
+            <Box
+              sx={{
+                p: 1.75,
+                borderRadius: 2,
+                bgcolor: alpha('#3b45c4', 0.12),
+                border: 1,
+                borderColor: 'primary.main',
+              }}
+            >
+              <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1 }}>
+                <CircularProgress size={20} color="secondary" />
+                <Box>
+                  <Typography variant="subtitle2" fontWeight={800}>
+                    Confirming on Sepolia blockchain (~15s)...
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    Minting your tamper-proof QR ticket on-chain. Please do not close this window.
+                  </Typography>
+                </Box>
+              </Stack>
+              <LinearProgress color="secondary" sx={{ borderRadius: 2 }} />
+            </Box>
+          )}
+
           <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
             <Typography variant="subtitle2" fontWeight={700}>
               {tier.slot_name}
@@ -110,6 +144,7 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
                     p: 1.25,
                     borderRadius: 2,
                     cursor: busy ? 'default' : 'pointer',
+                    opacity: busy && !active ? 0.55 : 1,
                     border: 1.5,
                     borderColor: active ? m.color : 'divider',
                     bgcolor: active ? alpha(m.color, 0.08) : 'transparent',
@@ -118,7 +153,7 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
                     gap: 1,
                   }}
                 >
-                  <Radio checked={active} size="small" sx={{ p: 0.5 }} />
+                  <Radio checked={active} disabled={busy} size="small" sx={{ p: 0.5 }} />
                   <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                     <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
                       <Typography variant="subtitle2" fontWeight={700}>
@@ -188,7 +223,7 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
           sx={{ fontWeight: 700 }}
         >
           {busy
-            ? 'Minting Ticket...'
+            ? 'Confirming (~15s)...'
             : isFiat
             ? `Pay ₱${phpAmount.toLocaleString()} via ${selected.toUpperCase()}`
             : `Pay ${formatEth(tier.price)} via MetaMask`}
