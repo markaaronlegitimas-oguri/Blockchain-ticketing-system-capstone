@@ -1,13 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Box, Button, Card, Chip, Divider, LinearProgress, Typography } from '@mui/material';
 import { EventItem, Tier } from './types';
 import { formatDateTime, formatEth } from '../../lib/format';
 import SeatMap from '../seats/SeatMap';
+import PaymentMethodModal, { PaymentMethod } from './PaymentMethodModal';
+import { useWallet } from '../wallet/WalletProvider';
 
 interface EventCardProps {
   event: EventItem;
   buyingTierId: string | null;
-  onBuy: (tierId: string) => void;
+  onBuy: (tierId: string, method?: PaymentMethod, referenceNo?: string) => Promise<boolean> | void;
 }
 
 function availabilityLabel(tier: Tier): { text: string; soldOut: boolean } {
@@ -16,11 +18,11 @@ function availabilityLabel(tier: Tier): { text: string; soldOut: boolean } {
   return { text: `${tier.available} of ${tier.capacity} left`, soldOut: false };
 }
 
-const TierRow: React.FC<{ tier: Tier; busy: boolean; locked: boolean; onBuy: () => void }> = ({
+const TierRow: React.FC<{ tier: Tier; busy: boolean; locked: boolean; onSelect: () => void }> = ({
   tier,
   busy,
   locked,
-  onBuy,
+  onSelect,
 }) => {
   const { text, soldOut } = availabilityLabel(tier);
   const taken = tier.available === null ? 0 : tier.capacity - tier.available;
@@ -43,66 +45,88 @@ const TierRow: React.FC<{ tier: Tier; busy: boolean; locked: boolean; onBuy: () 
           sx={{ mt: 1, height: 6, borderRadius: 3 }}
         />
       </Box>
-      <Button variant="contained" color="secondary" disabled={soldOut || locked} onClick={onBuy}>
+      <Button variant="contained" color="secondary" disabled={soldOut || locked} onClick={onSelect}>
         {busy ? 'Processing…' : 'Buy ticket'}
       </Button>
     </Box>
   );
 };
 
-const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => (
-  <Card>
-    <Box
-      sx={{
-        p: 3,
-        color: '#fff',
-        background: 'linear-gradient(120deg, #3b45c4 0%, #d6004f 100%)',
-      }}
-    >
-      <Typography variant="h5">{event.name ?? event.title ?? 'Event'}</Typography>
-      {event.description && (
-        <Typography variant="body2" sx={{ opacity: 0.9, mt: 0.5 }}>
-          {event.description}
-        </Typography>
-      )}
-    </Box>
+const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => {
+  const { isConnected } = useWallet();
+  const [selectedTier, setSelectedTier] = useState<Tier | null>(null);
 
-    <Box sx={{ px: 3, py: 1 }}>
-      {event.sessions.length === 0 && (
-        <Typography color="text.secondary" sx={{ py: 2 }}>
-          No sessions scheduled yet.
-        </Typography>
-      )}
-      {event.sessions.map((session, index) => (
-        <Box key={session.id}>
-          {index > 0 && <Divider />}
-          <Box sx={{ pt: 2 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-              {session.session_name}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {formatDateTime(session.starts_at)}
-            </Typography>
+  const handleConfirmPayment = async (method: PaymentMethod, referenceNo?: string) => {
+    if (!selectedTier) return;
+    const ok = await onBuy(selectedTier.id, method, referenceNo);
+    if (ok !== false) {
+      setSelectedTier(null);
+    }
+  };
+
+  return (
+    <Card>
+      <Box
+        sx={{
+          p: 3,
+          color: '#fff',
+          background: 'linear-gradient(120deg, #3b45c4 0%, #d6004f 100%)',
+        }}
+      >
+        <Typography variant="h5">{event.name ?? event.title ?? 'Event'}</Typography>
+        {event.description && (
+          <Typography variant="body2" sx={{ opacity: 0.9, mt: 0.5 }}>
+            {event.description}
+          </Typography>
+        )}
+      </Box>
+
+      <Box sx={{ px: 3, py: 1 }}>
+        {event.sessions.length === 0 && (
+          <Typography color="text.secondary" sx={{ py: 2 }}>
+            No sessions scheduled yet.
+          </Typography>
+        )}
+        {event.sessions.map((session, index) => (
+          <Box key={session.id}>
+            {index > 0 && <Divider />}
+            <Box sx={{ pt: 2 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                {session.session_name}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {formatDateTime(session.starts_at)}
+              </Typography>
+            </Box>
+            {session.slots.map((tier) => (
+              <TierRow
+                key={tier.id}
+                tier={tier}
+                busy={buyingTierId === tier.id}
+                locked={buyingTierId !== null}
+                onSelect={() => setSelectedTier(tier)}
+              />
+            ))}
+            <Box sx={{ pb: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                Seat map
+              </Typography>
+              <SeatMap sessionId={session.id} autoRefreshMs={15000} />
+            </Box>
           </Box>
-          {session.slots.map((tier) => (
-            <TierRow
-              key={tier.id}
-              tier={tier}
-              busy={buyingTierId === tier.id}
-              locked={buyingTierId !== null}
-              onBuy={() => onBuy(tier.id)}
-            />
-          ))}
-          <Box sx={{ pb: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>
-              Seat map
-            </Typography>
-            <SeatMap sessionId={session.id} autoRefreshMs={15000} />
-          </Box>
-        </Box>
-      ))}
-    </Box>
-  </Card>
-);
+        ))}
+      </Box>
+
+      <PaymentMethodModal
+        open={selectedTier !== null}
+        tier={selectedTier}
+        busy={buyingTierId !== null}
+        walletConnected={isConnected}
+        onClose={() => setSelectedTier(null)}
+        onConfirm={handleConfirmPayment}
+      />
+    </Card>
+  );
+};
 
 export default EventCard;
