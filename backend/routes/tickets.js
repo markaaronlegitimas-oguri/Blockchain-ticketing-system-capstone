@@ -374,22 +374,34 @@ router.post('/sync-transfer', requireAuth, async (req, res) => {
 });
 
 // GET /api/tickets/my-tickets
-// Returns event name + session date for each ticket the logged-in user owns in Supabase,
-// keyed by onchain_ticket_id so the frontend can merge it with contract data.
+// Returns tickets owned by the logged-in user in the active event (both MetaMask and GCash/Maya/QRPh).
 router.get('/my-tickets', requireAuth, async (req, res) => {
   const userId = req.user.id;
 
   try {
-        const { data, error } = await supabase
+    const { data: ev } = await supabase
+      .from('events')
+      .select('id')
+      .ilike('contract_address', CONTRACT_ADDRESS)
+      .maybeSingle();
+
+    let query = supabase
       .from('tickets')
       .select(`
         onchain_ticket_id,
         seat_label,
         tier,
+        status,
         sessions ( session_name, starts_at, events ( name ) )
       `)
-      .eq('owner_id', userId);
+      .eq('owner_id', userId)
+      .order('created_at', { ascending: false });
 
+    if (ev?.id) {
+      query = query.eq('event_id', ev.id);
+    }
+
+    const { data, error } = await query;
     if (error) throw error;
 
     const tickets = (data || []).map((row) => ({
@@ -398,6 +410,7 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
       sessionDate: row.sessions?.starts_at ?? null,
       seatLabel: row.seat_label ?? null,
       tier: row.tier ?? null,
+      status: row.status ?? 'sold',
     }));
 
     res.json({ tickets });
@@ -406,6 +419,7 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+
 
 // GET /api/tickets/my-tickets/:onchainTicketId/qr
 // Returns the entry QR (as an image) for a ticket the logged-in user owns.

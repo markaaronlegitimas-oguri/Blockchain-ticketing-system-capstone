@@ -5,13 +5,12 @@ import TransferDialog from './TransferDialog';
 import { useMyTickets } from './useMyTickets';
 import { useAuth } from '../auth/AuthContext';
 import { useWallet } from '../wallet/WalletProvider';
-import ConnectPrompt from '../wallet/ConnectPrompt';
 import { syncTransfer } from '../../lib/chain/syncTransfer';
 import { TicketStatus } from '../../lib/chain/ticketTypes';
 
 const MyTicketsPage: React.FC = () => {
-  const { isConnected, contract } = useWallet();
-  const { accessToken } = useAuth();
+  const { contract } = useWallet();
+  const { accessToken, isAuthenticated } = useAuth();
   const { tickets, loading, error, refresh } = useMyTickets();
 
   const [transferId, setTransferId] = useState<number | null>(null);
@@ -25,7 +24,10 @@ const MyTicketsPage: React.FC = () => {
   };
 
   const confirmTransfer = async (recipient: string) => {
-    if (!contract || transferId === null) return;
+    if (!contract || transferId === null) {
+      setTransferError('Connect your MetaMask wallet on Sepolia to transfer an on-chain ticket.');
+      return;
+    }
     const ticket = tickets.find((t) => t.id === transferId);
     if (ticket?.status !== TicketStatus.Sold) {
       setTransferError('Only valid, unused tickets can be transferred.');
@@ -38,8 +40,6 @@ const MyTicketsPage: React.FC = () => {
       const tx = await contract.transferTicket(transferId, recipient);
       await tx.wait();
 
-      // Keep the database in step with the blockchain. A failure here is not fatal:
-      // the transfer already happened on-chain.
       if (accessToken) {
         try {
           await syncTransfer(tx.hash, accessToken);
@@ -58,11 +58,11 @@ const MyTicketsPage: React.FC = () => {
     }
   };
 
-  if (!isConnected) {
+  if (!isAuthenticated) {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         <Typography variant="h4">My tickets</Typography>
-        <ConnectPrompt message="Connect your wallet to see the tickets you own." />
+        <Alert severity="info">Please log in to view your purchased tickets and QR codes.</Alert>
       </Box>
     );
   }
@@ -71,7 +71,9 @@ const MyTicketsPage: React.FC = () => {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
         <Typography variant="h4">My tickets</Typography>
-        <Typography color="text.secondary">Tickets held by your connected wallet.</Typography>
+        <Typography color="text.secondary">
+          Your purchased tickets (via GCash, Maya, QRPh, or MetaMask) and one-time entry QR codes.
+        </Typography>
       </Box>
 
       {notice && (
