@@ -412,14 +412,28 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
 const QRCode = require('qrcode');
 router.get('/my-tickets/:onchainTicketId/qr', requireAuth, async (req, res) => {
   try {
-    const { data: ticket, error } = await supabase
+    const { data: ev } = await supabase
+      .from('events')
+      .select('id')
+      .ilike('contract_address', CONTRACT_ADDRESS)
+      .maybeSingle();
+
+    let query = supabase
       .from('tickets')
       .select('qr_code, status')
       .eq('onchain_ticket_id', req.params.onchainTicketId)
       .eq('owner_id', req.user.id)
-      .maybeSingle();
+      .order('created_at', { ascending: false })
+      .limit(1);
 
+    if (ev?.id) {
+      query = query.eq('event_id', ev.id);
+    }
+
+    const { data: rows, error } = await query;
     if (error) throw error;
+    const ticket = rows?.[0];
+
     if (!ticket) {
       return res.status(404).json({ error: 'Ticket not found for your account' });
     }
