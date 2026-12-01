@@ -4,10 +4,14 @@ const supabase = require('../supabaseClient');
 
 const router = express.Router();
 
-// GET /api/events
+// GET /api/events (returns active, non-archived events)
 router.get('/', async (req, res) => {
   try {
-    const { data: events, error } = await supabase.from('events').select('*');
+    const { data: events, error } = await supabase
+      .from('events')
+      .select('*')
+      .is('cancelled_at', null)
+      .order('created_at', { ascending: false });
     if (error) throw error;
     res.json({ events });
   } catch (error) {
