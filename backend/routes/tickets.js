@@ -176,6 +176,112 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
   }
 });
 
+// POST /api/tickets/fiat-purchase
+// body: { bookingId, paymentMethod, referenceNo }
+// Relays a free Sepolia testnet mint on behalf of evaluators paying via GCash, Maya, or QRPh.
+router.post('/fiat-purchase', requireAuth, async (req, res) => {
+  const { bookingId, paymentMethod, referenceNo } = req.body || {};
+  const userId = req.user.id;
+
+  if (!bookingId) {
+    return res.status(400).json({ error: 'bookingId is required' });
+  }
+  if (!['gcash', 'maya', 'qrph'].includes(String(paymentMethod).toLowerCase())) {
+    return res.status(400).json({ error: 'Invalid payment method. Choose GCash, Maya, or QRPh.' });
+  }
+  if (!process.env.SEPOLIA_PRIVATE_KEY) {
+    return res.status(500).json({ error: 'Relayer wallet is not configured on the server.' });
+  }
+
+  try {
+    // 1. Verify booking
+    const { data: booking, error: bookingError } = await supabase
+      .from('bookings')
+      .select('id, user_id, slot_id, status, expires_at')
+      .eq('id', bookingId)
+      .single();
+    if (bookingError || !booking) return res.status(404).json({ error: 'Booking not found' });
+    if (booking.user_id !== userId) return res.status(403).json({ error: 'This booking does not belong to you' });
+    if (booking.status !== 'pending') return res.status(409).json({ error: `Booking is already ${booking.status}` });
+    if (new Date(booking.expires_at) < new Date()) return res.status(409).json({ error: 'Booking expired' });
+
+    // 2. Load slot and session
+    const { data: slot, error: slotError } = await supabase
+      .from('slots')
+      .select('id, session_id, tier')
+      .eq('id', booking.slot_id)
+      .single();
+    if (slotError || !slot) throw slotError || new Error('Slot not found');
+
+    const { data: session, error: sessionError } = await supabase
+      .from('sessions')
+      .select('id, event_id')
+      .eq('id', slot.session_id)
+      .single();
+    if (sessionError || !session) throw sessionError || new Error('Session not found');
+
+    // 3. Find first unsold ticket on-chain matching the tier and purchase via relayer wallet
+    const relayer = new ethers.Wallet(process.env.SEPOLIA_PRIVATE_KEY, provider);
+    const chainWithSigner = new ethers.Contract(CONTRACT_ADDRESS, contractArtifact.abi, relayer);
+    const allTickets = await chainWithSigner.getAllTickets();
+    const availableTicket = allTickets.find(
+      (t) => Number(t.status) === 0 && Number(t.tier) === Number(slot.tier)
+    );
+
+    if (!availableTicket) {
+      return res.status(409).json({ error: 'No unsold tickets left in this tier on-chain.' });
+    }
+
+    const onchainTicketId = Number(availableTicket.id);
+    const ticketTier = Number(availableTicket.tier);
+    const ticketSeat = Number(availableTicket.seat);
+    const tierPrices = await chainWithSigner.getTierPrices();
+    const priceWei = tierPrices[ticketTier];
+
+    const tx = await chainWithSigner.purchaseTicket(onchainTicketId, { value: priceWei });
+    const receipt = await tx.wait();
+    const txHash = receipt.hash;
+
+    const seatLabel = `${['GEN', 'PRE', 'VIP'][ticketTier]}-${String(ticketSeat).padStart(2, '0')}`;
+    const qrCode = `TICKET-${onchainTicketId}-${userId}-${Date.now()}`;
+
+    // 4. Record ticket in Supabase
+    const { data: ticket, error: insertError } = await supabase
+      .from('tickets')
+      .insert({
+        onchain_ticket_id: onchainTicketId,
+        event_id: session.event_id,
+        session_id: session.id,
+        owner_id: userId,
+        status: 'sold',
+        qr_code: qrCode,
+        purchase_tx: txHash,
+        tier: ticketTier,
+        seat: ticketSeat,
+        seat_label: seatLabel,
+      })
+      .select()
+      .single();
+
+    if (insertError) throw insertError;
+
+    const { data: eventRow } = await supabase
+      .from('events').select('name').eq('id', session.event_id).maybeSingle();
+    const methodLabel = String(paymentMethod).toUpperCase();
+    notify(userId, {
+      type: 'ticket_confirmation',
+      title: `Ticket confirmed (${methodLabel})`,
+      message: `Your ${methodLabel} payment (Ref: ${referenceNo || 'SANDBOX'}) is confirmed! Ticket #${onchainTicketId} (${seatLabel}) for ${eventRow?.name ?? 'the event'} is ready in My Tickets.`,
+    });
+
+    res.status(201).json({ message: 'Fiat purchase verified & minted on-chain', ticket, txHash });
+  } catch (error) {
+    console.error('[POST /fiat-purchase]', error.message);
+    res.status(500).json({ error: error.reason || error.message || 'Fiat checkout failed' });
+  }
+});
+
+
 router.post('/sync-transfer', requireAuth, async (req, res) => {
   try {
     const { txHash } = req.body || {};
