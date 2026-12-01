@@ -2,16 +2,16 @@ import { Box, Card, CardContent, Stack, Typography } from '@mui/material';
 
 const STEPS = [
   {
-    title: '1. Create a MetaMask account',
-    body: 'Install MetaMask from metamask.io (Chrome extension on laptop, or the MetaMask app on your phone). Create a new wallet, set a password, and write your Secret Recovery Phrase on paper. Never share it with anyone.',
+    title: '1. Create an account & pick your seat',
+    body: 'Register or log in on this website, go to Events, and choose your preferred tier (General, Premium, or VIP) from the interactive concert arena seat map.',
   },
   {
-    title: '2. Switch to the Sepolia Testnet',
-    body: 'Open MetaMask, click the network name at the top, turn on "Show test networks", then choose Sepolia. Sepolia uses test ETH that has no real value, so no real money is spent.',
+    title: '2. Pay via GCash, Maya, QRPh, or MetaMask',
+    body: 'No crypto wallet? Choose GCash, Maya, or QRPh at checkout for instant free test-mode minting. Prefer Web3? Connect your MetaMask wallet on the Ethereum Sepolia test network.',
   },
   {
-    title: '3. Connect your wallet to the system',
-    body: 'Register or log in on this website, then click "Connect Wallet" and approve the MetaMask pop-up. On a phone, open this website inside the MetaMask app browser.',
+    title: '3. Show your one-time QR ticket at entry',
+    body: 'Open My Tickets to view your verified digital pass and dynamic QR code. Each QR works once at the gate scanner—and you can cancel for a refund anytime before the event ends.',
   },
 ];
 
@@ -19,9 +19,9 @@ export default function WalletOnboardingSteps() {
   return (
     <Stack spacing={2}>
       {STEPS.map((s) => (
-        <Card key={s.title} variant="outlined">
+        <Card key={s.title} variant="outlined" sx={{ borderRadius: 3 }}>
           <CardContent>
-            <Typography variant="h6" gutterBottom>
+            <Typography variant="h6" fontWeight={700} gutterBottom>
               {s.title}
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -32,7 +32,7 @@ export default function WalletOnboardingSteps() {
       ))}
       <Box>
         <Typography variant="caption" color="text.secondary">
-          Need test ETH? Ask the team or use a Sepolia faucet.
+          All payment options (GCash, Maya, QRPh, and Sepolia ETH) run in free test mode—no real money is charged.
         </Typography>
       </Box>
     </Stack>

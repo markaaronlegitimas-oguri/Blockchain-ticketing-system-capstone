@@ -16,12 +16,13 @@ const FEATURES = [
     icon: <EventSeatIcon />,
     color: '#7c4dff',
   },
-  {
-    title: 'Safe payment',
-    text: 'Payment is held in escrow by a smart contract on the Sepolia test network.',
+    {
+    title: 'Flexible & safe payment',
+    text: 'Pay easily via GCash, Maya, QRPh, or MetaMask—secured by Ethereum Sepolia smart contract escrow.',
     icon: <VerifiedUserIcon />,
     color: '#00e676',
   },
+
   {
     title: 'QR tickets',
     text: 'Each ticket has a unique QR code that works only once at the gate.',
@@ -66,7 +67,7 @@ export default function LandingPage() {
           <Stack spacing={2.5} alignItems="flex-start" sx={{ minWidth: 0 }}>
             <Chip
               icon={<BoltIcon sx={{ color: '#ff4081 !important' }} />}
-              label="Powered by Ethereum Sepolia Smart Contracts"
+              label="Pay via GCash, Maya, QRPh, or MetaMask · Secured on Ethereum Sepolia"
               variant="outlined"
               sx={{
                 height: 'auto',
