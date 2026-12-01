@@ -11,60 +11,82 @@ interface TicketDetail {
   sessionDate: string | null;
   seatLabel: string | null;
   tier: string | null;
+  status?: string | null;
 }
 
-/**
- * Ownership and status come from the blockchain (the source of truth).
- * Event name and session date come from the database and are merged in when the user is logged in.
- */
+function mapDbStatus(status?: string | null): TicketStatus {
+  switch ((status || '').toLowerCase()) {
+    case 'used':
+      return TicketStatus.Used;
+    case 'cancelled':
+      return TicketStatus.Cancelled;
+    case 'refunded':
+      return TicketStatus.Refunded;
+    default:
+      return TicketStatus.Sold;
+  }
+}
+
 export function useMyTickets() {
   const { contract, account } = useWallet();
-  const { accessToken } = useAuth();
+  const { accessToken, isAuthenticated } = useAuth();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    if (!contract || !account) return;
+    if (!isAuthenticated && (!contract || !account)) return;
     setLoading(true);
     setError(null);
-    try {
-      const ids = await contract.getTicketsOwnedBy(account);
-      const owned: Ticket[] = await Promise.all(
-        ids.map(async (raw: any) => {
-          const id = Number(raw.toString());
-          const onchain = await contract.getTicket(id);
-          return { id, status: Number(onchain.status) as TicketStatus };
-        })
-      );
 
+    try {
+      const merged = new Map<number, Ticket>();
+
+      // 1. Load all tickets owned by the logged-in user in Supabase (includes GCash, Maya, QRPh, and MetaMask)
       if (accessToken) {
-        try {
-          const { tickets: details } = await apiRequest<{ tickets: TicketDetail[] }>('/tickets/my-tickets', {
-            token: accessToken,
+        const { tickets: details } = await apiRequest<{ tickets: TicketDetail[] }>('/tickets/my-tickets', {
+          token: accessToken,
+        });
+        for (const d of details || []) {
+          merged.set(d.onchainTicketId, {
+            id: d.onchainTicketId,
+            status: mapDbStatus(d.status),
+            eventName: d.eventName ?? undefined,
+            sessionDate: d.sessionDate ? formatDateTime(d.sessionDate) : undefined,
+            seatLabel: d.seatLabel ?? undefined,
           });
-          const byId = new Map(details.map((d) => [d.onchainTicketId, d]));
-          for (const ticket of owned) {
-            const detail = byId.get(ticket.id);
-            if (detail) {
-              ticket.eventName = detail.eventName ?? undefined;
-              ticket.sessionDate = detail.sessionDate ? formatDateTime(detail.sessionDate) : undefined;
-              ticket.seatLabel = detail.seatLabel ?? undefined;
-            }
-          }
-        } catch (e) {
-          console.warn('Could not load event details for tickets:', e);
         }
       }
 
-      setTickets(owned);
+      // 2. If a MetaMask wallet is also connected, merge/refresh live on-chain status
+      if (contract && account) {
+        try {
+          const ids = await contract.getTicketsOwnedBy(account);
+          await Promise.all(
+            ids.map(async (raw: any) => {
+              const id = Number(raw.toString());
+              const onchain = await contract.getTicket(id);
+              const existing = merged.get(id);
+              merged.set(id, {
+                ...existing,
+                id,
+                status: Number(onchain.status) as TicketStatus,
+              });
+            })
+          );
+        } catch (chainErr) {
+          console.warn('Could not read wallet tickets from chain:', chainErr);
+        }
+      }
+
+      setTickets(Array.from(merged.values()));
     } catch (e: any) {
-      setError(e?.message || 'Could not read your tickets from the blockchain');
+      setError(e?.message || 'Could not load your tickets');
       setTickets([]);
     } finally {
       setLoading(false);
     }
-  }, [contract, account, accessToken]);
+  }, [contract, account, accessToken, isAuthenticated]);
 
   useEffect(() => {
     refresh();
