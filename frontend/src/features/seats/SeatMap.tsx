@@ -21,13 +21,12 @@ interface TierMap {
   seats: Seat[];
 }
 
-const COLORS: Record<SeatStatus, string> = {
-  available: 'success.main',
-  reserved: 'warning.main',
-  sold: 'primary.main',
-  used: 'grey.600',
-  cancelled: 'error.main',
-  refunded: 'error.light',
+const TAKEN_COLORS: Record<Exclude<SeatStatus, 'available'>, string> = {
+  reserved: '#ff9800',
+  sold: '#3949ab',
+  used: '#616161',
+  cancelled: '#e53935',
+  refunded: '#ef5350',
 };
 
 const LABELS: Record<SeatStatus, string> = {
@@ -39,24 +38,21 @@ const LABELS: Record<SeatStatus, string> = {
   refunded: 'Refunded',
 };
 
-const TIER_META: Record<number, { accent: string; badge: string; viewNote: string; widthPct: { xs: string; md: string } }> = {
+const TIER_META: Record<number, { accent: string; badge: string; viewNote: string }> = {
   2: {
     accent: '#ffb300',
-    badge: 'FRONT STAGE · ZONE A',
-    viewNote: 'Closest to the main stage with unobstructed front-row artist view and priority entry.',
-    widthPct: { xs: '100%', md: '72%' },
+    badge: 'VIP · FRONT & RUNWAY PIT',
+    viewNote: 'Closest to the main stage and extended runway with front-row artist view.',
   },
   1: {
-    accent: '#9c27b0',
-    badge: 'MID-HALL · ZONE B',
-    viewNote: 'Centered mid-arena perspective with balanced acoustics and full stage sightline.',
-    widthPct: { xs: '100%', md: '86%' },
+    accent: '#ab47bc',
+    badge: 'PREMIUM · LOWER BOWL (LEFT / CENTER / RIGHT)',
+    viewNote: 'Elevated wrap-around lower bowl seats surrounding the VIP pit.',
   },
   0: {
-    accent: '#00acc1',
-    badge: 'UPPER / REAR · ZONE C',
-    viewNote: 'Wide panoramic view of the entire concert arena and light production.',
-    widthPct: { xs: '100%', md: '100%' },
+    accent: '#26c6da',
+    badge: 'GENERAL ADMISSION · UPPER ARENA RING',
+    viewNote: 'Full panoramic U-shaped upper tier overlooking the entire arena.',
   },
 };
 
@@ -93,7 +89,7 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
 
   if (!isAuthenticated) return <Alert severity="info">Log in to see the seat map.</Alert>;
   if (error) return <Alert severity="error">{error}</Alert>;
-  if (!tiers) return <Skeleton variant="rounded" height={240} />;
+  if (!tiers) return <Skeleton variant="rounded" height={320} />;
 
   const normalizeStatus = (status: SeatStatus): SeatStatus => {
     if (!isPrivilegedViewer && (status === 'cancelled' || status === 'refunded')) {
@@ -102,57 +98,68 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
     return status;
   };
 
-  const sortedTiers = [...tiers].sort((a, b) => b.tier - a.tier);
-  const activeMeta = TIER_META[selectedTier] ?? TIER_META;
-  const visibleStatuses: SeatStatus[] = isPrivilegedViewer
-    ? ['available', 'reserved', 'sold', 'used', 'cancelled', 'refunded']
-    : ['available', 'reserved', 'sold', 'used'];
+  const getTier = (tierNum: number) => tiers.find((t) => t.tier === tierNum);
+  const vip = getTier(2);
+  const premium = getTier(1);
+  const general = getTier(0);
 
+  const renderSeatButton = (s: Seat, tierName: string, tierAccent: string) => {
+    const status = normalizeStatus(s.status);
+    const bg = status === 'available' ? tierAccent : TAKEN_COLORS[status];
+    const textColor = status === 'available' && tierAccent === '#ffb300' ? '#111' : '#fff';
+
+    return (
+      <Tooltip key={s.ticketId} title={`${tierName} · Seat ${s.seat} (${LABELS[status]})`}>
+        <Box
+          sx={{
+            bgcolor: bg,
+            color: textColor,
+            fontSize: 10,
+            fontWeight: 700,
+            textAlign: 'center',
+            borderRadius: 0.75,
+            py: 0.45,
+            px: 0.25,
+            minWidth: 26,
+            opacity: status === 'available' ? 1 : 0.72,
+            boxShadow: status === 'available' ? `0 1px 4px ${alpha('#000', 0.35)}` : 'none',
+          }}
+        >
+          {s.seat}
+        </Box>
+      </Tooltip>
+    );
+  };
+
+  const splitWings = (seats: Seat[]) => {
+    const third = Math.ceil(seats.length / 3);
+    return {
+      left: seats.slice(0, third),
+      center: seats.slice(third, third * 2),
+      right: seats.slice(third * 2),
+    };
+  };
+
+  const activeMeta = TIER_META[selectedTier] ?? TIER_META[2];
   return (
     <Paper
       variant="outlined"
       sx={{
-        p: { xs: 2, sm: 3 },
+        p: { xs: 1.5, sm: 3 },
         borderRadius: 3,
-        bgcolor: alpha(theme.palette.background.default, 0.55),
+        bgcolor: alpha(theme.palette.background.default, 0.65),
         display: 'flex',
         flexDirection: 'column',
         gap: 2.5,
       }}
     >
-      {/* Curved Concert Stage Graphic */}
-      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <Box
-          sx={{
-            width: { xs: '85%', sm: '60%' },
-            py: 1.25,
-            px: 2,
-            textAlign: 'center',
-            color: '#fff',
-            fontWeight: 800,
-            letterSpacing: 3,
-            borderRadius: '0 0 48px 48px',
-            background: 'linear-gradient(90deg, #3f51b5 0%, #e91e63 50%, #3f51b5 100%)',
-            boxShadow: `0 8px 24px ${alpha('#e91e63', 0.35)}`,
-          }}
-        >
-          <Typography variant="overline" sx={{ fontWeight: 800, letterSpacing: 3, fontSize: '0.8rem' }}>
-            MAIN STAGE
-          </Typography>
-        </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ mt: 0.75 }}>
-          Click any tier section below to preview the stage perspective
-        </Typography>
-      </Box>
-
-      {/* Stage Perspective / View Preview Banner */}
       <Box
         sx={{
           p: 1.5,
           borderRadius: 2,
           border: 1,
-          borderColor: alpha(activeMeta.accent, 0.5),
-          bgcolor: alpha(activeMeta.accent, 0.08),
+          borderColor: alpha(activeMeta.accent, 0.55),
+          bgcolor: alpha(activeMeta.accent, 0.1),
           display: 'flex',
           alignItems: 'center',
           gap: 1.5,
@@ -169,86 +176,161 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
         </Box>
       </Box>
 
-      {/* Tiered Arena Seating Sections (VIP Front -> Premium Mid -> General Back) */}
-      <Stack spacing={2} alignItems="center">
-        {sortedTiers.map((t) => {
-          const meta = TIER_META[t.tier] ?? TIER_META;
-          const isSelected = selectedTier === t.tier;
-          const displaySeats = t.seats.map((s) => ({ ...s, displayStatus: normalizeStatus(s.status) }));
-          const availCount = displaySeats.filter((s) => s.displayStatus === 'available').length;
-
-          return (
+      <Box sx={{ overflowX: 'auto', pb: 1 }}>
+        <Box sx={{ minWidth: 520, maxWidth: 760, mx: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.75 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
             <Box
-              key={t.slotId}
-              onClick={() => setSelectedTier(t.tier)}
               sx={{
-                width: meta.widthPct,
-                p: { xs: 1.5, sm: 2 },
-                borderRadius: 2.5,
-                cursor: 'pointer',
-                border: 1.5,
-                borderColor: isSelected ? meta.accent : alpha(meta.accent, 0.35),
-                bgcolor: isSelected ? alpha(meta.accent, 0.06) : 'background.paper',
-                transition: 'all 0.2s ease',
+                width: '54%',
+                py: 1,
+                textAlign: 'center',
+                color: '#fff',
+                fontWeight: 800,
+                letterSpacing: 3,
+                borderRadius: '8px 8px 0 0',
+                background: 'linear-gradient(90deg, #3f51b5 0%, #e91e63 50%, #3f51b5 100%)',
+                boxShadow: `0 6px 20px ${alpha('#e91e63', 0.35)}`,
               }}
             >
-              <Stack
-                direction="row"
-                justifyContent="space-between"
-                alignItems="center"
-                flexWrap="wrap"
-                gap={1}
-                sx={{ mb: 1.25 }}
-              >
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: meta.accent }} />
-                  <Typography variant="subtitle2" fontWeight={700}>
-                    {t.name} · {t.price} ETH
-                  </Typography>
-                </Stack>
-                <Chip
-                  size="small"
-                  label={`${availCount} of ${t.capacity} available`}
-                  sx={{ fontSize: '0.72rem', fontWeight: 600 }}
-                />
-              </Stack>
+              <Typography variant="overline" sx={{ fontWeight: 800, letterSpacing: 3 }}>
+                MAIN STAGE
+              </Typography>
+            </Box>
+            <Box
+              sx={{
+                width: '18%',
+                height: 22,
+                bgcolor: alpha('#e91e63', 0.85),
+                borderRadius: '0 0 12px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Typography variant="caption" sx={{ fontSize: 9, fontWeight: 700, color: '#fff', letterSpacing: 1 }}>
+                RUNWAY
+              </Typography>
+            </Box>
+          </Box>
 
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(32px, 1fr))',
-                  gap: 0.6,
-                }}
-              >
-                {displaySeats.map((s) => (
-                  <Tooltip key={s.ticketId} title={`${t.name} · Seat ${s.seat} (${LABELS[s.displayStatus]})`}>
-                    <Box
-                      sx={{
-                        bgcolor: COLORS[s.displayStatus],
-                        color: '#fff',
-                        fontSize: 11,
-                        fontWeight: 600,
-                        textAlign: 'center',
-                        borderRadius: 0.75,
-                        py: 0.5,
-                        boxShadow: s.displayStatus === 'available' ? `0 1px 3px ${alpha('#000', 0.25)}` : 'none',
-                      }}
-                    >
-                      {s.seat}
-                    </Box>
-                  </Tooltip>
-                ))}
+          {vip && (
+            <Box
+              onClick={() => setSelectedTier(2)}
+              sx={{
+                width: '62%',
+                p: 1.5,
+                borderRadius: 3,
+                cursor: 'pointer',
+                border: 2,
+                borderColor: selectedTier === 2 ? '#ffb300' : alpha('#ffb300', 0.45),
+                bgcolor: alpha('#ffb300', 0.08),
+              }}
+            >
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                <Typography variant="caption" fontWeight={800} sx={{ color: '#ffb300' }}>
+                  VIP PIT · {vip.price} ETH
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {vip.seats.filter((s) => normalizeStatus(s.status) === 'available').length}/{vip.capacity} left
+                </Typography>
+              </Stack>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 0.5 }}>
+                {vip.seats.map((s) => renderSeatButton(s, vip.name, '#ffb300'))}
               </Box>
             </Box>
-          );
-        })}
-      </Stack>
+          )}
 
-      {/* Status Legend (Hides Cancelled/Refunded for regular Attendees) */}
-      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'center', pt: 1, borderTop: 1, borderColor: 'divider' }}>
-        {visibleStatuses.map((k) => (
-          <Chip key={k} size="small" label={LABELS[k]} sx={{ bgcolor: COLORS[k], color: '#fff', fontSize: '0.72rem' }} />
-        ))}
+          {premium && (() => {
+            const wings = splitWings(premium.seats);
+            return (
+              <Box
+                onClick={() => setSelectedTier(1)}
+                sx={{
+                  width: '82%',
+                  p: 1.5,
+                  borderRadius: '16px 16px 36px 36px',
+                  cursor: 'pointer',
+                  border: 2,
+                  borderColor: selectedTier === 1 ? '#ab47bc' : alpha('#ab47bc', 0.45),
+                  bgcolor: alpha('#ab47bc', 0.08),
+                }}
+              >
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                  <Typography variant="caption" fontWeight={800} sx={{ color: '#ce93d8' }}>
+                    PREMIUM LOWER BOWL · {premium.price} ETH
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {premium.seats.filter((s) => normalizeStatus(s.status) === 'available').length}/{premium.capacity} left
+                  </Typography>
+                </Stack>
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 1.5, alignItems: 'start' }}>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(6deg)' }}>
+                    {wings.left.map((s) => renderSeatButton(s, premium.name, '#ab47bc'))}
+                  </Box>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, mt: 1 }}>
+                    {wings.center.map((s) => renderSeatButton(s, premium.name, '#ab47bc'))}
+                  </Box>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(-6deg)' }}>
+                    {wings.right.map((s) => renderSeatButton(s, premium.name, '#ab47bc'))}
+                  </Box>
+                </Box>
+              </Box>
+            );
+          })()}
+
+          {general && (() => {
+            const wings = splitWings(general.seats);
+            return (
+              <Box
+                onClick={() => setSelectedTier(0)}
+                sx={{
+                  width: '100%',
+                  p: 1.5,
+                  borderRadius: '20px 20px 56px 56px',
+                  cursor: 'pointer',
+                  border: 2,
+                  borderColor: selectedTier === 0 ? '#26c6da' : alpha('#26c6da', 0.45),
+                  bgcolor: alpha('#26c6da', 0.08),
+                }}
+              >
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                  <Typography variant="caption" fontWeight={800} sx={{ color: '#4dd0e1' }}>
+                    GENERAL ADMISSION UPPER RING · {general.price} ETH
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {general.seats.filter((s) => normalizeStatus(s.status) === 'available').length}/{general.capacity} left
+                  </Typography>
+                </Stack>
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr 1fr', gap: 1.5, alignItems: 'start' }}>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(8deg)' }}>
+                    {wings.left.map((s) => renderSeatButton(s, general.name, '#26c6da'))}
+                  </Box>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 0.4, mt: 1.5 }}>
+                    {wings.center.map((s) => renderSeatButton(s, general.name, '#26c6da'))}
+                  </Box>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(-8deg)' }}>
+                    {wings.right.map((s) => renderSeatButton(s, general.name, '#26c6da'))}
+                  </Box>
+                </Box>
+              </Box>
+            );
+          })()}
+        </Box>
+      </Box>
+
+      <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', justifyContent: 'center', pt: 1.5, borderTop: 1, borderColor: 'divider' }}>
+        <Chip size="small" label="VIP (Available)" sx={{ bgcolor: '#ffb300', color: '#111', fontWeight: 700, fontSize: '0.7rem' }} />
+        <Chip size="small" label="Premium (Available)" sx={{ bgcolor: '#ab47bc', color: '#fff', fontWeight: 700, fontSize: '0.7rem' }} />
+        <Chip size="small" label="General (Available)" sx={{ bgcolor: '#26c6da', color: '#fff', fontWeight: 700, fontSize: '0.7rem' }} />
+        <Chip size="small" label="Reserved" sx={{ bgcolor: TAKEN_COLORS.reserved, color: '#fff', fontSize: '0.7rem' }} />
+        <Chip size="small" label="Sold" sx={{ bgcolor: TAKEN_COLORS.sold, color: '#fff', fontSize: '0.7rem' }} />
+        <Chip size="small" label="Checked in" sx={{ bgcolor: TAKEN_COLORS.used, color: '#fff', fontSize: '0.7rem' }} />
+        {isPrivilegedViewer && (
+          <>
+            <Chip size="small" label="Cancelled" sx={{ bgcolor: TAKEN_COLORS.cancelled, color: '#fff', fontSize: '0.7rem' }} />
+            <Chip size="small" label="Refunded" sx={{ bgcolor: TAKEN_COLORS.refunded, color: '#fff', fontSize: '0.7rem' }} />
+          </>
+        )}
       </Box>
     </Paper>
   );
