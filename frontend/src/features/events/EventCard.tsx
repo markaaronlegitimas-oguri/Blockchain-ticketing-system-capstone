@@ -9,7 +9,12 @@ import { useWallet } from '../wallet/WalletProvider';
 interface EventCardProps {
   event: EventItem;
   buyingTierId: string | null;
-  onBuy: (tierId: string, method?: PaymentMethod, referenceNo?: string) => Promise<boolean> | void;
+  onBuy: (
+    tierId: string,
+    method?: PaymentMethod,
+    referenceNo?: string,
+    preferredTicketId?: number
+  ) => Promise<boolean> | void;
 }
 
 function availabilityLabel(tier: Tier): { text: string; soldOut: boolean } {
@@ -55,12 +60,14 @@ const TierRow: React.FC<{ tier: Tier; busy: boolean; locked: boolean; onSelect: 
 const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => {
   const { isConnected } = useWallet();
   const [selectedTier, setSelectedTier] = useState<Tier | null>(null);
+  const [selectedSeat, setSelectedSeat] = useState<{ ticketId: number; label: string } | null>(null);
 
   const handleConfirmPayment = async (method: PaymentMethod, referenceNo?: string) => {
     if (!selectedTier) return;
-    const ok = await onBuy(selectedTier.id, method, referenceNo);
+    const ok = await onBuy(selectedTier.id, method, referenceNo, selectedSeat?.ticketId);
     if (ok !== false) {
       setSelectedTier(null);
+      setSelectedSeat(null);
     }
   };
 
@@ -104,14 +111,27 @@ const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => 
                 tier={tier}
                 busy={buyingTierId === tier.id}
                 locked={buyingTierId !== null}
-                onSelect={() => setSelectedTier(tier)}
+                onSelect={() => {
+                  setSelectedSeat(null);
+                  setSelectedTier(tier);
+                }}
               />
             ))}
             <Box sx={{ pb: 2 }}>
               <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                Seat map
+                Seat map (Click any available seat to buy directly)
               </Typography>
-              <SeatMap sessionId={session.id} autoRefreshMs={15000} />
+              <SeatMap
+                sessionId={session.id}
+                autoRefreshMs={15000}
+                onSelectSeat={(slotId, ticketId, seatLabel) => {
+                  const matchedTier = session.slots.find((s) => s.id === slotId);
+                  if (matchedTier) {
+                    setSelectedSeat({ ticketId, label: seatLabel });
+                    setSelectedTier(matchedTier);
+                  }
+                }}
+              />
             </Box>
           </Box>
         ))}
@@ -120,9 +140,13 @@ const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => 
       <PaymentMethodModal
         open={selectedTier !== null}
         tier={selectedTier}
+        selectedSeatLabel={selectedSeat?.label}
         busy={buyingTierId !== null}
         walletConnected={isConnected}
-        onClose={() => setSelectedTier(null)}
+        onClose={() => {
+          setSelectedTier(null);
+          setSelectedSeat(null);
+        }}
         onConfirm={handleConfirmPayment}
       />
     </Card>

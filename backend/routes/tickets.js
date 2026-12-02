@@ -180,7 +180,7 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
 // body: { bookingId, paymentMethod, referenceNo }
 // Relays a free Sepolia testnet mint on behalf of evaluators paying via GCash, Maya, or QRPh.
 router.post('/fiat-purchase', requireAuth, async (req, res) => {
-  const { bookingId, paymentMethod, referenceNo } = req.body || {};
+  const { bookingId, paymentMethod, referenceNo, preferredTicketId } = req.body || {};
   const userId = req.user.id;
 
   if (!bookingId) {
@@ -223,13 +223,22 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
     // 3. Find first unsold ticket on-chain matching the tier and purchase via relayer wallet
     const relayer = new ethers.Wallet(process.env.SEPOLIA_PRIVATE_KEY, provider);
     const chainWithSigner = new ethers.Contract(CONTRACT_ADDRESS, contractArtifact.abi, relayer);
-    const allTickets = await chainWithSigner.getAllTickets();
-    const availableTicket = allTickets.find(
-      (t) => Number(t.status) === 0 && Number(t.tier) === Number(slot.tier)
-    );
-
-    if (!availableTicket) {
-      return res.status(409).json({ error: 'No unsold tickets left in this tier on-chain.' });
+        const allTickets = await chainWithSigner.getAllTickets();
+    let availableTicket = null;
+    if (preferredTicketId !== undefined && preferredTicketId !== null) {
+      availableTicket = allTickets.find(
+        (t) =>
+          Number(t.id) === Number(preferredTicketId) &&
+          Number(t.status) === 0 &&
+          Number(t.tier) === Number(slot.tier)
+      );
+      if (!availableTicket) {
+        return res.status(409).json({ error: 'The selected seat is no longer available. Please choose another seat.' });
+      }
+    } else {
+      availableTicket = allTickets.find(
+        (t) => Number(t.status) === 0 && Number(t.tier) === Number(slot.tier)
+      );
     }
 
     const onchainTicketId = Number(availableTicket.id);

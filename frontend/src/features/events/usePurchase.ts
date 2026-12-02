@@ -17,7 +17,12 @@ export function usePurchase(onPurchased: () => void) {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const buy = useCallback(
-    async (tierId: string, method: PaymentMethod = 'metamask', referenceNo?: string) => {
+    async (
+      tierId: string,
+      method: PaymentMethod = 'metamask',
+      referenceNo?: string,
+      preferredTicketId?: number
+    ) => {
       setNotice(null);
       if (!isAuthenticated || !accessToken) {
         setNotice({ severity: 'warning', text: 'Please log in first (Log in / Register at the top).' });
@@ -36,7 +41,7 @@ export function usePurchase(onPurchased: () => void) {
 
         let ticket: any;
         if (method === 'metamask') {
-          const paid = await purchaseTicketOnChain(contract!, Number(tier));
+          const paid = await purchaseTicketOnChain(contract!, Number(tier), preferredTicketId);
           txHash = paid.txHash;
           const verified = await apiRequest('/tickets/verify-purchase', {
             method: 'POST',
@@ -48,7 +53,7 @@ export function usePurchase(onPurchased: () => void) {
           const fiatRes = await apiRequest('/tickets/fiat-purchase', {
             method: 'POST',
             token: accessToken,
-            body: { bookingId: booking.id, paymentMethod: method, referenceNo },
+            body: { bookingId: booking.id, paymentMethod: method, referenceNo, preferredTicketId },
           });
           txHash = fiatRes.txHash;
           ticket = fiatRes.ticket;

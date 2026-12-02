@@ -59,9 +59,10 @@ const TIER_META: Record<number, { accent: string; badge: string; viewNote: strin
 interface SeatMapProps {
   sessionId: string;
   autoRefreshMs?: number;
+  onSelectSeat?: (slotId: string, ticketId: number, seatLabel: string) => void;
 }
 
-const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
+const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSeat }) => {
   const theme = useTheme();
   const { accessToken, isAuthenticated, user } = useAuth();
   const [tiers, setTiers] = useState<TierMap[] | null>(null);
@@ -103,14 +104,25 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
   const premium = getTier(1);
   const general = getTier(0);
 
-  const renderSeatButton = (s: Seat, tierName: string, tierAccent: string) => {
+  const renderSeatButton = (s: Seat, slotId: string, tierNum: number, tierName: string, tierAccent: string) => {
     const status = normalizeStatus(s.status);
-    const bg = status === 'available' ? tierAccent : TAKEN_COLORS[status];
-    const textColor = status === 'available' && tierAccent === '#ffb300' ? '#111' : '#fff';
+    const isAvailable = status === 'available';
+    const bg = isAvailable ? tierAccent : TAKEN_COLORS[status];
+    const textColor = isAvailable && tierAccent === '#ffb300' ? '#111' : '#fff';
+    const prefix = ['GEN', 'PRE', 'VIP'][tierNum] ?? 'SEAT';
+    const seatLabel = `${prefix}-${String(s.seat).padStart(2, '0')}`;
 
     return (
-      <Tooltip key={s.ticketId} title={`${tierName} · Seat ${s.seat} (${LABELS[status]})`}>
+      <Tooltip
+        key={s.ticketId}
+        title={isAvailable ? `${tierName} · ${seatLabel} — Click to buy this seat` : `${tierName} · ${seatLabel} (${LABELS[status]})`}
+      >
         <Box
+          onClick={(e) => {
+            if (!isAvailable || !onSelectSeat) return;
+            e.stopPropagation();
+            onSelectSeat(slotId, s.ticketId, seatLabel);
+          }}
           sx={{
             bgcolor: bg,
             color: textColor,
@@ -121,8 +133,11 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
             py: 0.45,
             px: 0.25,
             minWidth: 26,
-            opacity: status === 'available' ? 1 : 0.72,
-            boxShadow: status === 'available' ? `0 1px 4px ${alpha('#000', 0.35)}` : 'none',
+            cursor: isAvailable && onSelectSeat ? 'pointer' : 'default',
+            opacity: isAvailable ? 1 : 0.72,
+            boxShadow: isAvailable ? `0 1px 4px ${alpha('#000', 0.35)}` : 'none',
+            transition: 'transform 0.12s ease',
+            '&:hover': isAvailable && onSelectSeat ? { transform: 'scale(1.18)', zIndex: 2 } : undefined,
           }}
         >
           {s.seat}
@@ -130,7 +145,6 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
       </Tooltip>
     );
   };
-
   const splitWings = (seats: Seat[]) => {
     const third = Math.ceil(seats.length / 3);
     return {
@@ -235,7 +249,7 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
                 </Typography>
               </Stack>
               <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 0.5 }}>
-                {vip.seats.map((s) => renderSeatButton(s, vip.name, '#ffb300'))}
+                {vip.seats.map((s) => renderSeatButton(s, vip.slotId, 2, vip.name, '#ffb300'))}
               </Box>
             </Box>
           )}
@@ -265,13 +279,13 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
                 </Stack>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 1.5, alignItems: 'start' }}>
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(6deg)' }}>
-                    {wings.left.map((s) => renderSeatButton(s, premium.name, '#ab47bc'))}
+                    {wings.left.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc'))}
                   </Box>
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, mt: 1 }}>
-                    {wings.center.map((s) => renderSeatButton(s, premium.name, '#ab47bc'))}
+                    {wings.center.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc'))}
                   </Box>
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(-6deg)' }}>
-                    {wings.right.map((s) => renderSeatButton(s, premium.name, '#ab47bc'))}
+                    {wings.right.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc'))}
                   </Box>
                 </Box>
               </Box>
@@ -303,13 +317,13 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs }) => {
                 </Stack>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr 1fr', gap: 1.5, alignItems: 'start' }}>
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(8deg)' }}>
-                    {wings.left.map((s) => renderSeatButton(s, general.name, '#26c6da'))}
+                    {wings.left.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da'))}
                   </Box>
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 0.4, mt: 1.5 }}>
-                    {wings.center.map((s) => renderSeatButton(s, general.name, '#26c6da'))}
+                    {wings.center.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da'))}
                   </Box>
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(-8deg)' }}>
-                    {wings.right.map((s) => renderSeatButton(s, general.name, '#26c6da'))}
+                    {wings.right.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da'))}
                   </Box>
                 </Box>
               </Box>
