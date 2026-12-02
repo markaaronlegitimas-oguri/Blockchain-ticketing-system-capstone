@@ -163,7 +163,15 @@ router.get('/sessions/:sessionId/seat-map', requireAuth, async (req, res) => {
       .order('tier', { ascending: true });
     if (error) throw error;
 
-    const all = await chain.getAllTickets();
+    const { data: sesRow } = await supabase
+  .from('sessions')
+  .select('events(contract_address)')
+  .eq('id', req.params.sessionId)
+  .single();
+  const eventAddr = sesRow?.events?.contract_address || process.env.CONTRACT_ADDRESS;
+  const eventChain = new ethers.Contract(eventAddr, contractArtifact.abi, provider);
+  const all = await eventChain.getAllTickets();
+
     const tiers = [];
     for (const slot of slots) {
       const seats = all
