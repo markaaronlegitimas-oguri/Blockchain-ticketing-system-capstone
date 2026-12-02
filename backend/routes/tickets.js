@@ -2,7 +2,7 @@
 // Verifies an on-chain purchase and records it in Supabase.
 
 const express = require('express');
-const { ethers } = require('ethers'); // backend uses ethers v6
+const { ethers } = require('ethers');
 const supabase = require('../supabaseClient');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const contractArtifact = require('../EventTicket.json');
@@ -18,7 +18,6 @@ const sameAddress = (a, b) =>
   !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 // POST /api/tickets/verify-purchase
-// body: { txHash, bookingId }
 router.post('/verify-purchase', requireAuth, async (req, res) => {
   const { txHash, bookingId } = req.body;
   const userId = req.user.id;
@@ -31,7 +30,6 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
   }
 
   try {
-    // 1. The user's linked wallet
     const { data: userRow, error: userError } = await supabase
       .from('users')
       .select('wallet_address')
@@ -41,7 +39,6 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'No wallet linked to this account. Connect your wallet first.' });
     }
 
-    // 2. The booking, and the slot -> session -> event it belongs to
     const { data: booking, error: bookingError } = await supabase
       .from('bookings')
       .select('id, user_id, slot_id, status, expires_at')
@@ -68,7 +65,10 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
       .single();
     if (sessionError || !session) throw sessionError || new Error('Session not found');
 
-    // 3. The transaction on Sepolia
+    const { data: evRow } = await supabase
+      .from('events').select('contract_address').eq('id', session.event_id).single();
+    const targetContract = evRow?.contract_address || CONTRACT_ADDRESS;
+
     const receipt = await provider.getTransactionReceipt(txHash);
     if (!receipt) {
       return res.status(404).json({ error: 'Transaction not found or not yet mined. Try again shortly.' });
@@ -77,19 +77,16 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Transaction failed on-chain' });
     }
 
-    // 4. Find the TicketPurchased event emitted by our contract
     let purchased = null;
     for (const log of receipt.logs) {
-      if (!sameAddress(log.address, CONTRACT_ADDRESS)) continue;
+      if (!sameAddress(log.address, targetContract)) continue;
       try {
         const parsed = iface.parseLog({ topics: [...log.topics], data: log.data });
         if (parsed && parsed.name === 'TicketPurchased') {
           purchased = parsed;
           break;
         }
-      } catch (_) {
-        // not an event from our ABI, skip
-      }
+      } catch (_) {}
     }
     if (!purchased) {
       return res.status(400).json({ error: 'No TicketPurchased event in this transaction' });
@@ -97,8 +94,8 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
 
     const onchainTicketId = Number(purchased.args.ticketId);
     const buyer = purchased.args.buyer;
-        // Read the tier and seat of the purchased ticket from the contract
-    const chainTicket = await new ethers.Contract(CONTRACT_ADDRESS, contractArtifact.abi, provider)
+
+    const chainTicket = await new ethers.Contract(targetContract, contractArtifact.abi, provider)
       .getTicket(onchainTicketId);
     const ticketTier = Number(chainTicket.tier);
     const ticketSeat = Number(chainTicket.seat);
@@ -107,12 +104,10 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
     }
     const seatLabel = `${['GEN', 'PRE', 'VIP'][ticketTier]}-${String(ticketSeat).padStart(2, '0')}`;
 
-    // 5. The buyer must be this user's linked wallet (case-insensitive)
     if (!sameAddress(buyer, userRow.wallet_address)) {
       return res.status(403).json({ error: 'The buyer wallet does not match your linked wallet' });
     }
 
-    // 6. Already recorded? Return it (safe to retry).
     const { data: existing } = await supabase
       .from('tickets')
       .select('*')
@@ -127,7 +122,6 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
       return res.status(409).json({ error: 'This on-chain ticket is already recorded for another user' });
     }
 
-    // 7. Booking must still be pending and unexpired
     if (booking.status !== 'pending') {
       return res.status(409).json({ error: `Booking is already ${booking.status}` });
     }
@@ -135,7 +129,6 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
       return res.status(409).json({ error: 'Booking expired before the purchase was verified' });
     }
 
-    // 8. Record the ticket (same qr_code format the check-in flow expects)
     const qrCode = `TICKET-${onchainTicketId}-${userId}-${Date.now()}`;
     const { data: ticket, error: insertError } = await supabase
       .from('tickets')
@@ -175,10 +168,7 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
-
 // POST /api/tickets/fiat-purchase
-// body: { bookingId, paymentMethod, referenceNo }
-// Relays a free Sepolia testnet mint on behalf of evaluators paying via GCash, Maya, or QRPh.
 router.post('/fiat-purchase', requireAuth, async (req, res) => {
   const { bookingId, paymentMethod, referenceNo, preferredTicketId } = req.body || {};
   const userId = req.user.id;
@@ -194,7 +184,6 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
   }
 
   try {
-    // 1. Verify booking
     const { data: booking, error: bookingError } = await supabase
       .from('bookings')
       .select('id, user_id, slot_id, status, expires_at')
@@ -205,7 +194,6 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
     if (booking.status !== 'pending') return res.status(409).json({ error: `Booking is already ${booking.status}` });
     if (new Date(booking.expires_at) < new Date()) return res.status(409).json({ error: 'Booking expired' });
 
-    // 2. Load slot and session
     const { data: slot, error: slotError } = await supabase
       .from('slots')
       .select('id, session_id, tier')
@@ -220,10 +208,14 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
       .single();
     if (sessionError || !session) throw sessionError || new Error('Session not found');
 
-    // 3. Find first unsold ticket on-chain matching the tier and purchase via relayer wallet
+    const { data: evRow } = await supabase
+      .from('events').select('contract_address').eq('id', session.event_id).single();
+    const targetContract = evRow?.contract_address || CONTRACT_ADDRESS;
+
     const relayer = new ethers.Wallet(process.env.SEPOLIA_PRIVATE_KEY, provider);
-    const chainWithSigner = new ethers.Contract(CONTRACT_ADDRESS, contractArtifact.abi, relayer);
-        const allTickets = await chainWithSigner.getAllTickets();
+    const chainWithSigner = new ethers.Contract(targetContract, contractArtifact.abi, relayer);
+    const allTickets = await chainWithSigner.getAllTickets();
+
     let availableTicket = null;
     if (preferredTicketId !== undefined && preferredTicketId !== null) {
       availableTicket = allTickets.find(
@@ -241,6 +233,10 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
       );
     }
 
+    if (!availableTicket) {
+      return res.status(409).json({ error: 'No available seats remaining in this tier.' });
+    }
+
     const onchainTicketId = Number(availableTicket.id);
     const ticketTier = Number(availableTicket.tier);
     const ticketSeat = Number(availableTicket.seat);
@@ -254,7 +250,6 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
     const seatLabel = `${['GEN', 'PRE', 'VIP'][ticketTier]}-${String(ticketSeat).padStart(2, '0')}`;
     const qrCode = `TICKET-${onchainTicketId}-${userId}-${Date.now()}`;
 
-    // 4. Record ticket in Supabase
     const { data: ticket, error: insertError } = await supabase
       .from('tickets')
       .insert({
@@ -290,7 +285,7 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
   }
 });
 
-
+// POST /api/tickets/sync-transfer
 router.post('/sync-transfer', requireAuth, async (req, res) => {
   try {
     const { txHash } = req.body || {};
@@ -307,11 +302,15 @@ router.post('/sync-transfer', requireAuth, async (req, res) => {
     }
 
     let parsed = null;
+    let matchedAddr = null;
     for (const log of receipt.logs) {
-      if (log.address.toLowerCase() !== CONTRACT_ADDRESS.toLowerCase()) continue;
       try {
         const p = iface.parseLog({ topics: [...log.topics], data: log.data });
-        if (p && p.name === 'TicketTransferred') { parsed = p; break; }
+        if (p && p.name === 'TicketTransferred') {
+          parsed = p;
+          matchedAddr = log.address;
+          break;
+        }
       } catch (_) {}
     }
     if (!parsed) {
@@ -326,9 +325,9 @@ router.post('/sync-transfer', requireAuth, async (req, res) => {
 
     const { data: ev } = await supabase
       .from('events').select('id')
-      .ilike('contract_address', CONTRACT_ADDRESS).maybeSingle();
+      .ilike('contract_address', matchedAddr).maybeSingle();
     if (!ev) {
-      return res.status(500).json({ error: 'events.contract_address is not set' });
+      return res.status(500).json({ error: 'Event contract not found' });
     }
 
     const { data: ticket } = await supabase
@@ -381,22 +380,21 @@ router.post('/sync-transfer', requireAuth, async (req, res) => {
     return res.status(500).json({ error: 'Failed to sync transfer' });
   }
 });
-
 // GET /api/tickets/my-tickets
-// Returns tickets owned by the logged-in user in the active event (both MetaMask and GCash/Maya/QRPh).
 router.get('/my-tickets', requireAuth, async (req, res) => {
   const userId = req.user.id;
 
   try {
-    const { data: ev } = await supabase
+    const { data: activeEvents } = await supabase
       .from('events')
       .select('id')
-      .ilike('contract_address', CONTRACT_ADDRESS)
-      .maybeSingle();
+      .is('cancelled_at', null);
+    const activeIds = (activeEvents || []).map((e) => e.id);
 
     let query = supabase
       .from('tickets')
       .select(`
+        id,
         onchain_ticket_id,
         seat_label,
         tier,
@@ -406,14 +404,15 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
       .eq('owner_id', userId)
       .order('created_at', { ascending: false });
 
-    if (ev?.id) {
-      query = query.eq('event_id', ev.id);
+    if (activeIds.length > 0) {
+      query = query.in('event_id', activeIds);
     }
 
     const { data, error } = await query;
     if (error) throw error;
 
     const tickets = (data || []).map((row) => ({
+      dbId: row.id,
       onchainTicketId: row.onchain_ticket_id,
       eventName: row.sessions?.events?.name ?? null,
       sessionDate: row.sessions?.starts_at ?? null,
@@ -429,17 +428,15 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
   }
 });
 
-
 // GET /api/tickets/my-tickets/:onchainTicketId/qr
-// Returns the entry QR (as an image) for a ticket the logged-in user owns.
 const QRCode = require('qrcode');
 router.get('/my-tickets/:onchainTicketId/qr', requireAuth, async (req, res) => {
   try {
-    const { data: ev } = await supabase
+    const { data: activeEvents } = await supabase
       .from('events')
       .select('id')
-      .ilike('contract_address', CONTRACT_ADDRESS)
-      .maybeSingle();
+      .is('cancelled_at', null);
+    const activeIds = (activeEvents || []).map((e) => e.id);
 
     let query = supabase
       .from('tickets')
@@ -449,8 +446,8 @@ router.get('/my-tickets/:onchainTicketId/qr', requireAuth, async (req, res) => {
       .order('created_at', { ascending: false })
       .limit(1);
 
-    if (ev?.id) {
-      query = query.eq('event_id', ev.id);
+    if (activeIds.length > 0) {
+      query = query.in('event_id', activeIds);
     }
 
     const { data: rows, error } = await query;
@@ -469,8 +466,7 @@ router.get('/my-tickets/:onchainTicketId/qr', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/tickets/sync-refund   body: { txHash }
-// Mirrors an on-chain ticket refund (claimEventRefund or cancelTicket) in the database.
+// POST /api/tickets/sync-refund
 router.post('/sync-refund', requireAuth, async (req, res) => {
   try {
     const { txHash } = req.body || {};
@@ -486,11 +482,15 @@ router.post('/sync-refund', requireAuth, async (req, res) => {
     }
 
     let parsed = null;
+    let matchedAddr = null;
     for (const log of receipt.logs) {
-      if (!sameAddress(log.address, CONTRACT_ADDRESS)) continue;
       try {
         const p = iface.parseLog({ topics: [...log.topics], data: log.data });
-        if (p && p.name === 'TicketCancelled') { parsed = p; break; }
+        if (p && p.name === 'TicketCancelled') {
+          parsed = p;
+          matchedAddr = log.address;
+          break;
+        }
       } catch (_) {}
     }
     if (!parsed) {
@@ -500,15 +500,13 @@ router.post('/sync-refund', requireAuth, async (req, res) => {
     const ownerWallet = parsed.args[1];
     const refundAmount = parsed.args[2];
 
-    // The caller must be the wallet that received the refund
     const { data: me } = await supabase
       .from('users').select('wallet_address').eq('id', req.user.id).single();
     if (!sameAddress(me?.wallet_address, ownerWallet)) {
       return res.status(403).json({ error: 'This refund was not paid to your linked wallet' });
     }
 
-    // Final status comes from the contract (3 = Cancelled, 4 = Refunded)
-    const chain = new ethers.Contract(CONTRACT_ADDRESS, contractArtifact.abi, provider);
+    const chain = new ethers.Contract(matchedAddr, contractArtifact.abi, provider);
     const onchain = await chain.getTicket(onchainTicketId);
     const code = Number(onchain.status);
     const dbStatus = code === 4 ? 'refunded' : code === 3 ? 'cancelled' : null;
@@ -518,8 +516,8 @@ router.post('/sync-refund', requireAuth, async (req, res) => {
 
     const { data: ev } = await supabase
       .from('events').select('id')
-      .ilike('contract_address', CONTRACT_ADDRESS).maybeSingle();
-    if (!ev) return res.status(500).json({ error: 'events.contract_address is not set' });
+      .ilike('contract_address', matchedAddr).maybeSingle();
+    if (!ev) return res.status(500).json({ error: 'Event contract not found' });
 
     const { data: ticket } = await supabase
       .from('tickets').select('id, owner_id, status')
@@ -549,8 +547,7 @@ router.post('/sync-refund', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/tickets/sync-event-cancel   body: { txHash }   (organizer or admin)
-// Marks the event as cancelled after the on-chain cancelEvent() and notifies ticket holders.
+// POST /api/tickets/sync-event-cancel
 router.post('/sync-event-cancel', requireAuth, requireRole('organizer', 'admin'), async (req, res) => {
   try {
     const { txHash } = req.body || {};
@@ -565,22 +562,24 @@ router.post('/sync-event-cancel', requireAuth, requireRole('organizer', 'admin')
       return res.status(400).json({ error: 'Transaction failed on-chain' });
     }
 
-    let found = false;
+    let matchedAddr = null;
     for (const log of receipt.logs) {
-      if (!sameAddress(log.address, CONTRACT_ADDRESS)) continue;
       try {
         const p = iface.parseLog({ topics: [...log.topics], data: log.data });
-        if (p && p.name === 'EventCancelledAndRefunded') { found = true; break; }
+        if (p && p.name === 'EventCancelledAndRefunded') {
+          matchedAddr = log.address;
+          break;
+        }
       } catch (_) {}
     }
-    if (!found) {
+    if (!matchedAddr) {
       return res.status(400).json({ error: 'No event cancellation in this transaction' });
     }
 
     const { data: ev } = await supabase
       .from('events').select('id, name, cancelled_at')
-      .ilike('contract_address', CONTRACT_ADDRESS).maybeSingle();
-    if (!ev) return res.status(500).json({ error: 'events.contract_address is not set' });
+      .ilike('contract_address', matchedAddr).maybeSingle();
+    if (!ev) return res.status(500).json({ error: 'Event contract not found' });
     if (ev.cancelled_at) return res.json({ synced: true, note: 'Already marked as cancelled' });
 
     const { error: updErr } = await supabase
