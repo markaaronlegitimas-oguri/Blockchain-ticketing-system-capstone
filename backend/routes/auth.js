@@ -145,4 +145,99 @@ router.patch('/users/:id/role', requireAuth, requireRole('admin'), async (req, r
   return res.json({ user: data });
 });
 
+// GET /api/auth/profile
+router.get('/profile', requireAuth, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('users')
+      .select('id, full_name, email, role, wallet_address, mobile_number')
+      .eq('id', req.user.id)
+      .single();
+    if (error) throw error;
+    return res.json({ profile: data });
+  } catch (err) {
+    console.error('[GET /auth/profile]', err.message);
+    return res.status(500).json({ error: 'Could not load profile.' });
+  }
+});
+
+// PATCH /api/auth/profile (update full_name, mobile_number, or wallet_address)
+router.patch('/profile', requireAuth, async (req, res) => {
+  try {
+    const { full_name, mobile_number, wallet_address } = req.body || {};
+    const updates = {};
+
+    if (typeof full_name === 'string' && full_name.trim()) {
+      updates.full_name = full_name.trim();
+    }
+    if (mobile_number !== undefined) {
+      updates.mobile_number = mobile_number ? String(mobile_number).trim() : null;
+    }
+    if (wallet_address !== undefined) {
+      const cleanWallet = wallet_address ? String(wallet_address).trim().toLowerCase() : null;
+      if (cleanWallet && !/^0x[a-f0-9]{40}$/.test(cleanWallet)) {
+        return res.status(400).json({ error: 'Invalid Ethereum wallet address format (must be 0x... 42 chars).' });
+      }
+      if (cleanWallet) {
+        const { data: existing } = await supabase
+          .from('users')
+          .select('id')
+          .eq('wallet_address', cleanWallet)
+          .neq('id', req.user.id)
+          .maybeSingle();
+        if (existing) {
+          return res.status(409).json({ error: 'This wallet address is already linked to another account.' });
+        }
+      }
+      updates.wallet_address = cleanWallet;
+    }
+
+    const { data, error } = await supabase
+      .from('users')
+      .update(updates)
+      .eq('id', req.user.id)
+      .select('id, full_name, email, role, wallet_address, mobile_number')
+      .single();
+
+    if (error) throw error;
+    return res.json({ message: 'Profile updated successfully.', profile: data });
+  } catch (err) {
+    console.error('[PATCH /auth/profile]', err.message);
+    return res.status(500).json({ error: err.message || 'Could not update profile.' });
+  }
+});
+
+// POST /api/auth/change-password
+router.post('/change-password', requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Current password and new password are required.' });
+    }
+    if (newPassword.length < 8) {
+      return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+    }
+
+    // Verify current password first
+    const { error: signInErr } = await authClient().auth.signInWithPassword({
+      email: req.user.email,
+      password: currentPassword,
+    });
+    if (signInErr) {
+      return res.status(401).json({ error: 'Current password is incorrect.' });
+    }
+
+    const { error: updateErr } = await supabase.auth.admin.updateUserById(req.user.id, {
+      password: newPassword,
+    });
+    if (updateErr) throw updateErr;
+
+    return res.json({ message: 'Password updated successfully.' });
+  } catch (err) {
+    console.error('[POST /auth/change-password]', err.message);
+    return res.status(500).json({ error: err.message || 'Could not change password.' });
+  }
+});
+
+
 module.exports = router;

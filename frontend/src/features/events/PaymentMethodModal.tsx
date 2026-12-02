@@ -28,6 +28,7 @@ export type PaymentMethod = 'gcash' | 'maya' | 'qrph' | 'metamask';
 interface PaymentMethodModalProps {
   open: boolean;
   tier: Tier | null;
+  selectedSeatLabel?: string | null;
   busy: boolean;
   walletConnected: boolean;
   onClose: () => void;
@@ -35,9 +36,9 @@ interface PaymentMethodModalProps {
 }
 
 const PHP_EQUIVALENT: Record<number, number> = {
-  0: 500,   // General Admission
-  1: 1000,  // Premium
-  2: 1500,  // VIP
+  0: 500,
+  1: 1000,
+  2: 1500,
 };
 
 const METHODS: { id: PaymentMethod; label: string; subtitle: string; badge: string; color: string }[] = [
@@ -74,6 +75,7 @@ const METHODS: { id: PaymentMethod; label: string; subtitle: string; badge: stri
 const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
   open,
   tier,
+  selectedSeatLabel,
   busy,
   walletConnected,
   onClose,
@@ -125,9 +127,14 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
           )}
 
           <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
-            <Typography variant="subtitle2" fontWeight={700}>
-              {tier.slot_name}
-            </Typography>
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Typography variant="subtitle2" fontWeight={700}>
+                {tier.slot_name}
+              </Typography>
+              {selectedSeatLabel && (
+                <Chip size="small" color="secondary" label={`Seat ${selectedSeatLabel}`} sx={{ fontWeight: 700 }} />
+              )}
+            </Stack>
             <Typography variant="body2" color="text.secondary">
               Amount: <strong>₱{phpAmount.toLocaleString()} PHP</strong> (or {formatEth(tier.price)})
             </Typography>

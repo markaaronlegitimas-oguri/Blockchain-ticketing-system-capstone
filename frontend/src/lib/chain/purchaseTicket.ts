@@ -6,14 +6,29 @@ export interface PurchaseResult {
   ticketId: number;
 }
 
-/** Buys the next unsold ticket of the chosen tier (0 = General, 1 = Premium, 2 = VIP). */
 export async function purchaseTicketOnChain(
   contract: ethers.Contract,
-  tier: number
+  tier: number,
+  preferredTicketId?: number
 ): Promise<PurchaseResult> {
   const prices = await contract.getTierPrices();
   const price = prices[tier];
   const all = await contract.getAllTickets();
+
+  if (preferredTicketId !== undefined && preferredTicketId !== null) {
+    const target = all.find(
+      (t: any) =>
+        Number(t.id.toString()) === Number(preferredTicketId) &&
+        Number(t.status) === TicketStatus.Unsold &&
+        Number(t.tier) === tier
+    );
+    if (!target) {
+      throw new Error('The selected seat is no longer available. Please pick another seat.');
+    }
+    const tx = await contract.purchaseTicket(preferredTicketId, { value: price });
+    await tx.wait();
+    return { txHash: tx.hash, ticketId: preferredTicketId };
+  }
 
   const available: number[] = all
     .filter((t: any) => Number(t.status) === TicketStatus.Unsold && Number(t.tier) === tier)
