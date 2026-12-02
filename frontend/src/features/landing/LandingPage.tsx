@@ -122,16 +122,22 @@ export default function LandingPage() {
           </Stack>
           <Box sx={{ display: 'flex', justifyContent: 'center', minWidth: 0 }}>
             <Box
-              sx={{
-                width: '100%',
-                maxWidth: 340,
-                borderRadius: 3,
-                overflow: 'hidden',
-                border: 1,
-                borderColor: alpha('#ff4081', 0.45),
-                bgcolor: alpha('#0f1021', 0.92),
-                boxShadow: `0 20px 50px ${alpha('#e91e63', 0.25)}`,
-              }}
+                         sx={{
+             width: '100%',
+             maxWidth: 340,
+             borderRadius: 3,
+             overflow: 'hidden',
+             border: 1,
+             borderColor: alpha('#ff4081', 0.45),
+             bgcolor: alpha('#0f1021', 0.92),
+             boxShadow: `0 20px 50px ${alpha('#e91e63', 0.25)}`,
+             transform: { md: 'rotate(2deg)' },
+             transition: 'transform 0.3s ease, box-shadow 0.3s ease',
+             '&:hover': {
+               transform: 'translateY(-8px) rotate(0deg) scale(1.02)',
+               boxShadow: `0 28px 60px ${alpha('#e91e63', 0.42)}`,
+             },
+           }}
             >
               <Box sx={{ p: 2.5, background: 'linear-gradient(135deg, #3f51b5 0%, #e91e63 100%)', color: '#fff' }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
@@ -189,7 +195,19 @@ export default function LandingPage() {
 
       <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(4, 1fr)' }, mb: 8 }}>
         {FEATURES.map((f) => (
-          <Card key={f.title} variant="outlined" sx={{ borderRadius: 3 }}>
+                 <Card
+         key={f.title}
+         variant="outlined"
+         sx={{
+           borderRadius: 3,
+           transition: 'transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease',
+           '&:hover': {
+             transform: 'translateY(-6px)',
+             borderColor: f.color,
+             boxShadow: `0 12px 28px ${alpha(f.color, 0.22)}`,
+           },
+         }}
+       >
             <CardContent sx={{ p: 3 }}>
               <Box
                 sx={{
