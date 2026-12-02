@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
-import { Box, Button, Card, Chip, Divider, LinearProgress, Typography } from '@mui/material';
+import { Box, Button, Card, Chip, Collapse, Divider, LinearProgress, Stack, Typography } from '@mui/material';
+import EventSeatIcon from '@mui/icons-material/EventSeat';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import { EventItem, Tier } from './types';
 import { formatDateTime, formatEth } from '../../lib/format';
 import SeatMap from '../seats/SeatMap';
@@ -13,8 +16,29 @@ interface EventCardProps {
     tierId: string,
     method?: PaymentMethod,
     referenceNo?: string,
-    preferredTicketId?: number
+    preferredTicketId?: number,
+    contractAddress?: string | null
   ) => Promise<boolean> | void;
+}
+
+function getEventBannerGradient(title: string): string {
+  const lower = title.toLowerCase();
+  if (lower.includes('acoustic') || lower.includes('sunset')) {
+    return 'linear-gradient(120deg, #b45309 0%, #db2777 100%)';
+  }
+  if (lower.includes('rock') || lower.includes('indie') || lower.includes('fest')) {
+    return 'linear-gradient(120deg, #0f766e 0%, #6d28d9 100%)';
+  }
+  if (lower.includes('manila') || lower.includes('night')) {
+    return 'linear-gradient(120deg, #3b45c4 0%, #d6004f 100%)';
+  }
+  const FALLBACKS = [
+    'linear-gradient(120deg, #1d4ed8 0%, #9333ea 100%)',
+    'linear-gradient(120deg, #047857 0%, #0284c7 100%)',
+    'linear-gradient(120deg, #be123c 0%, #ea580c 100%)',
+  ];
+  const hash = Array.from(title).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  return FALLBACKS[hash % FALLBACKS.length];
 }
 
 function availabilityLabel(tier: Tier): { text: string; soldOut: boolean } {
@@ -57,40 +81,28 @@ const TierRow: React.FC<{ tier: Tier; busy: boolean; locked: boolean; onSelect: 
   );
 };
 
-function getEventBannerGradient(title: string): string {
-  const lower = title.toLowerCase();
-  if (lower.includes('acoustic') || lower.includes('sunset')) {
-    return 'linear-gradient(120deg, #b45309 0%, #db2777 100%)'; // Warm Sunset Amber -> Rose
-  }
-  if (lower.includes('rock') || lower.includes('indie') || lower.includes('fest')) {
-    return 'linear-gradient(120deg, #0f766e 0%, #6d28d9 100%)'; // Festival Teal -> Electric Violet
-  }
-  if (lower.includes('manila') || lower.includes('night')) {
-    return 'linear-gradient(120deg, #3b45c4 0%, #d6004f 100%)'; // Manila Night Indigo -> Crimson
-  }
-  const FALLBACKS = [
-    'linear-gradient(120deg, #1d4ed8 0%, #9333ea 100%)',
-    'linear-gradient(120deg, #047857 0%, #0284c7 100%)',
-    'linear-gradient(120deg, #be123c 0%, #ea580c 100%)',
-  ];
-  const hash = Array.from(title).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  return FALLBACKS[hash % FALLBACKS.length];
-}
-
 const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => {
   const { isConnected } = useWallet();
   const [selectedTier, setSelectedTier] = useState<Tier | null>(null);
   const [selectedSeat, setSelectedSeat] = useState<{ ticketId: number; label: string } | null>(null);
+  const [seatsOpen, setSeatsOpen] = useState(false);
+
+  const eventTitle = event.name ?? event.title ?? 'Event';
 
   const handleConfirmPayment = async (method: PaymentMethod, referenceNo?: string) => {
     if (!selectedTier) return;
-    const ok = await onBuy(selectedTier.id, method, referenceNo, selectedSeat?.ticketId);
+    const ok = await onBuy(
+      selectedTier.id,
+      method,
+      referenceNo,
+      selectedSeat?.ticketId,
+      event.contract_address
+    );
     if (ok !== false) {
       setSelectedTier(null);
       setSelectedSeat(null);
     }
   };
-  const eventTitle = event.name ?? event.title ?? 'Event';
 
   return (
     <Card>
@@ -118,14 +130,34 @@ const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => 
         {event.sessions.map((session, index) => (
           <Box key={session.id}>
             {index > 0 && <Divider />}
-            <Box sx={{ pt: 2 }}>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                {session.session_name}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {formatDateTime(session.starts_at)}
-              </Typography>
-            </Box>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              justifyContent="space-between"
+              alignItems={{ sm: 'center' }}
+              spacing={1.5}
+              sx={{ pt: 2 }}
+            >
+              <Box>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  {session.session_name}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {formatDateTime(session.starts_at)}
+                </Typography>
+              </Box>
+              <Button
+                size="small"
+                variant={seatsOpen ? 'contained' : 'outlined'}
+                color="secondary"
+                startIcon={<EventSeatIcon />}
+                endIcon={seatsOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                onClick={() => setSeatsOpen((prev) => !prev)}
+                sx={{ fontWeight: 700, alignSelf: { xs: 'flex-start', sm: 'center' } }}
+              >
+                {seatsOpen ? 'Hide seats' : 'Seats'}
+              </Button>
+            </Stack>
+
             {session.slots.map((tier) => (
               <TierRow
                 key={tier.id}
@@ -138,22 +170,25 @@ const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => 
                 }}
               />
             ))}
-            <Box sx={{ pb: 2 }}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                Seat map (Click any available seat to buy directly)
-              </Typography>
-              <SeatMap
-                sessionId={session.id}
-                autoRefreshMs={15000}
-                onSelectSeat={(slotId, ticketId, seatLabel) => {
-                  const matchedTier = session.slots.find((s) => s.id === slotId);
-                  if (matchedTier) {
-                    setSelectedSeat({ ticketId, label: seatLabel });
-                    setSelectedTier(matchedTier);
-                  }
-                }}
-              />
-            </Box>
+
+            <Collapse in={seatsOpen} unmountOnExit>
+              <Box sx={{ pb: 2, pt: 1 }}>
+                <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                  Seat map (Click any available seat to buy directly)
+                </Typography>
+                <SeatMap
+                  sessionId={session.id}
+                  autoRefreshMs={15000}
+                  onSelectSeat={(slotId, ticketId, seatLabel) => {
+                    const matchedTier = session.slots.find((s) => s.id === slotId);
+                    if (matchedTier) {
+                      setSelectedSeat({ ticketId, label: seatLabel });
+                      setSelectedTier(matchedTier);
+                    }
+                  }}
+                />
+              </Box>
+            </Collapse>
           </Box>
         ))}
       </Box>
