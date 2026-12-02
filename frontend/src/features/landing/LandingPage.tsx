@@ -320,7 +320,7 @@ export default function LandingPage() {
         </Box>
       </Box>
 
-      {/* About Us & Contact Us */}
+            {/* About Us & Contact Us */}
       <Box
         id="about-contact"
         sx={{
@@ -333,19 +333,34 @@ export default function LandingPage() {
           bgcolor: alpha(theme.palette.background.paper, 0.65),
           display: 'grid',
           gap: 4,
-          gridTemplateColumns: { xs: '1fr', md: '1.2fr 0.8fr' },
+          gridTemplateColumns: { xs: '1fr', md: '1.35fr 0.65fr' },
         }}
       >
         <Box>
           <Typography variant="overline" color="secondary" fontWeight={800} letterSpacing={1.5}>
-            ABOUT US
+            ABOUT US · WHY OUR SYSTEM IS BETTER
           </Typography>
           <Typography variant="h5" fontWeight={800} gutterBottom>
             Progressive Music Philippines
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
-            Progressive Music Philippines is an independent live music and concert production platform dedicated to championing Filipino artists and live audiences. Built with Ethereum Sepolia smart contracts and instant e-wallet accessibility, our ticketing system eliminates counterfeit passes, protects fans with automated escrow refunds, and gives organizers real-time event transparency.
+          <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7, mb: 2 }}>
+            Progressive Music Philippines is an independent live music and concert production platform built to empower Filipino artists and protect live audiences. Unlike traditional ticketing sites that issue static PDF or screenshot-prone QR tickets and hold refunds manually, our hybrid blockchain architecture guarantees transparent, fan-first ticketing:
           </Typography>
+
+          <Stack spacing={1}>
+            <Typography variant="body2" color="text.secondary">
+              • <strong>Tamper-Proof Ownership vs. Fake Tickets:</strong> Every pass is backed by an Ethereum Sepolia smart contract, preventing duplicated or counterfeit tickets.
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              • <strong>Single-Use Gate QR vs. Screenshot Scams:</strong> QR codes are bound to your account and automatically invalidated after one gate scan.
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              • <strong>Smart Contract Escrow vs. Delayed Refunds:</strong> Ticket funds are locked in escrow until the event concludes, enabling automated, rule-based refunds if cancelled.
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              • <strong>Mainstream E-Wallets + Web3 Freedom:</strong> Pay effortlessly via GCash, Maya, or QRPh with zero crypto setup, or connect MetaMask for full on-chain self-custody.
+            </Typography>
+          </Stack>
         </Box>
 
         <Box sx={{ borderLeft: { md: 1 }, borderColor: { md: 'divider' }, pl: { md: 4 } }}>

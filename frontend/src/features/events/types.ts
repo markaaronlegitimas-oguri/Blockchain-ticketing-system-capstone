@@ -20,5 +20,6 @@ export interface EventItem {
   name?: string;
   title?: string;
   description?: string;
+  contract_address?: string | null;
   sessions: Session[];
 }
