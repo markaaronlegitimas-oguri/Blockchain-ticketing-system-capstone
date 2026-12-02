@@ -16,7 +16,6 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import MusicNoteIcon from '@mui/icons-material/MusicNote';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
@@ -80,14 +79,18 @@ const TopBar: React.FC = () => {
           py: 1,
         }}
       >
-        {/* Left group: Brand + NavLinks (hidden on landing page '/') */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, md: 2 }, flexWrap: 'wrap' }}>
           <Box
             component={RouterLink}
             to="/"
-            sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'inherit', textDecoration: 'none' }}
+            sx={{ display: 'flex', alignItems: 'center', gap: 1.25, color: 'inherit', textDecoration: 'none' }}
           >
-            <MusicNoteIcon color="secondary" />
+            <Box
+              component="img"
+              src="/logo.jpg"
+              alt="Progressive Music Philippines"
+              sx={{ width: 34, height: 34, borderRadius: 1.5, objectFit: 'cover' }}
+            />
             <Typography
               variant="h6"
               sx={{
@@ -103,7 +106,6 @@ const TopBar: React.FC = () => {
           {!isLandingPage && <NavLinks />}
         </Box>
 
-        {/* Right group: Wallet (auth-only) + Auth Controls + Theme Toggle */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', ml: 'auto' }}>
           {isAuthenticated && (
             wallet.isConnected ? (
@@ -150,7 +152,7 @@ const TopBar: React.FC = () => {
             )
           )}
 
-                    {isAuthenticated ? (
+          {isAuthenticated ? (
             <>
               <NotificationBell />
               <Tooltip title="Manage Profile, Wallet & Password">
