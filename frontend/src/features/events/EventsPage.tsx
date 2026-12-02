@@ -1,5 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, Box, Chip, Skeleton, Typography } from '@mui/material';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  alpha,
+  Box,
+  Chip,
+  InputAdornment,
+  Paper,
+  Skeleton,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import LocalActivityIcon from '@mui/icons-material/LocalActivity';
 import { ethers } from 'ethers';
 import EventCard from './EventCard';
 import { useEvents } from './useEvents';
@@ -8,13 +21,32 @@ import { useWallet } from '../wallet/WalletProvider';
 import ConnectPrompt from '../wallet/ConnectPrompt';
 import { formatEth } from '../../lib/format';
 
+type EventCategory = 'all' | 'live' | 'acoustic' | 'rock';
+
+const CATEGORIES: { id: EventCategory; label: string }[] = [
+  { id: 'all', label: 'All Events' },
+  { id: 'live', label: 'Live Night' },
+  { id: 'acoustic', label: 'Acoustic & Indie' },
+  { id: 'rock', label: 'Rock & Festival' },
+];
+
+function matchesCategory(title: string, desc: string, cat: EventCategory): boolean {
+  if (cat === 'all') return true;
+  const text = `${title} ${desc}`.toLowerCase();
+  if (cat === 'live') return text.includes('manila') || text.includes('live night');
+  if (cat === 'acoustic') return text.includes('acoustic') || text.includes('sunset');
+  if (cat === 'rock') return text.includes('rock') || text.includes('indie') || text.includes('fest');
+  return true;
+}
+
 const EventsPage: React.FC = () => {
   const { events, loading, error, reload } = useEvents();
   const { buy, buyingTierId, notice, clearNotice } = usePurchase(() => reload(true));
   const { contract, isConnected } = useWallet();
   const [onchainPrices, setOnchainPrices] = useState<string[] | null>(null);
+  const [category, setCategory] = useState<EventCategory>('all');
+  const [search, setSearch] = useState('');
 
-  // The contract decides what each tier really costs.
   useEffect(() => {
     if (!contract) {
       setOnchainPrices(null);
@@ -34,16 +66,29 @@ const EventsPage: React.FC = () => {
     };
   }, [contract]);
 
+  const filteredEvents = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return events.filter((ev) => {
+      const title = ev.name ?? ev.title ?? '';
+      const desc = ev.description ?? '';
+      if (!matchesCategory(title, desc, category)) return false;
+      if (!q) return true;
+      return `${title} ${desc}`.toLowerCase().includes(q);
+    });
+  }, [events, category, search]);
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
         <Box>
-          <Typography variant="h4">Upcoming events</Typography>
+          <Typography variant="h4" fontWeight={800}>
+            Upcoming events
+          </Typography>
           <Typography color="text.secondary">
-            Every ticket is issued on the blockchain and checked at the gate with a one-time QR code.
+            Browse concerts by category, pick your exact arena seat, and pay via GCash, Maya, QRPh, or MetaMask.
           </Typography>
         </Box>
-       {onchainPrices && (
+        {onchainPrices && (
           <Chip
             color="secondary"
             variant="outlined"
@@ -51,6 +96,60 @@ const EventsPage: React.FC = () => {
           />
         )}
       </Box>
+
+      {/* SM Tickets-Style Category & Search Bar */}
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 2,
+          borderRadius: 3,
+          bgcolor: (theme) => alpha(theme.palette.background.paper, 0.7),
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.75,
+        }}
+      >
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }} justifyContent="space-between">
+          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            {CATEGORIES.map((c) => {
+              const active = category === c.id;
+              return (
+                <Chip
+                  key={c.id}
+                  icon={c.id === 'all' ? <LocalActivityIcon fontSize="small" /> : undefined}
+                  label={c.label}
+                  clickable
+                  color={active ? 'secondary' : 'default'}
+                  variant={active ? 'filled' : 'outlined'}
+                  onClick={() => setCategory(c.id)}
+                  sx={{ fontWeight: 700 }}
+                />
+              );
+            })}
+          </Stack>
+
+          <TextField
+            size="small"
+            placeholder="Search concert or venue..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            sx={{ minWidth: { xs: '100%', md: 280 } }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" color="action" />
+                </InputAdornment>
+              ),
+            }}
+          />
+        </Stack>
+
+        {!loading && !error && (
+          <Typography variant="caption" color="text.secondary">
+            Showing <strong>{filteredEvents.length}</strong> of <strong>{events.length}</strong> active concert events
+          </Typography>
+        )}
+      </Paper>
 
       {!isConnected && <ConnectPrompt />}
 
@@ -69,9 +168,13 @@ const EventsPage: React.FC = () => {
 
       {error && <Alert severity="error">Could not load events: {error}</Alert>}
 
-      {!loading && !error && events.length === 0 && <Alert severity="info">No events available yet.</Alert>}
+      {!loading && !error && filteredEvents.length === 0 && (
+        <Alert severity="info">
+          No events match your current filter. Click <strong>All Events</strong> or clear the search box.
+        </Alert>
+      )}
 
-      {events.map((event) => (
+      {filteredEvents.map((event) => (
         <EventCard key={event.id} event={event} buyingTierId={buyingTierId} onBuy={buy} />
       ))}
     </Box>

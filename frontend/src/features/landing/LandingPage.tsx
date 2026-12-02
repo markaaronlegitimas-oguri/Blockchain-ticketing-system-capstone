@@ -272,6 +272,105 @@ export default function LandingPage() {
         </Box>
       </Box>
 
+            {/* How Our Blockchain Ticketing Works */}
+      <Box sx={{ mt: 8, mb: 6 }}>
+        <Typography variant="h4" fontWeight={800} gutterBottom sx={{ fontSize: { xs: '1.5rem', md: '2.125rem' } }}>
+          How our ticketing works
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 3, maxWidth: 680 }}>
+          Every ticket goes through four transparent, tamper-proof stages from seat selection to venue entry.
+        </Typography>
+        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(4, 1fr)' } }}>
+          {[
+            {
+              step: 'STEP 01',
+              title: 'Select Concert & Exact Seat',
+              desc: 'Pick an upcoming show and click your preferred seat from our wrap-around arena map.',
+            },
+            {
+              step: 'STEP 02',
+              title: 'Escrow-Protected Checkout',
+              desc: 'Pay via GCash, Maya, QRPh, or MetaMask. Funds are held safely in Sepolia smart contract escrow.',
+            },
+            {
+              step: 'STEP 03',
+              title: 'Account-Bound Dynamic QR',
+              desc: 'Your verified pass appears in My Tickets with a unique one-time QR code tied to your account.',
+            },
+            {
+              step: 'STEP 04',
+              title: 'Single-Scan Gate Entry',
+              desc: 'Staff scan your QR once at the gate; duplicate screenshots are automatically rejected.',
+            },
+          ].map((item) => (
+            <Card key={item.step} variant="outlined" sx={{ borderRadius: 3 }}>
+              <CardContent sx={{ p: 2.5 }}>
+                <Typography variant="caption" color="secondary" fontWeight={800} letterSpacing={1}>
+                  {item.step}
+                </Typography>
+                <Typography variant="subtitle1" fontWeight={700} sx={{ mt: 0.5, mb: 0.75 }}>
+                  {item.title}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {item.desc}
+                </Typography>
+              </CardContent>
+            </Card>
+          ))}
+        </Box>
+      </Box>
+
+      {/* About Us & Contact Us */}
+      <Box
+        id="about-contact"
+        sx={{
+          mt: 4,
+          mb: 4,
+          p: { xs: 2.5, sm: 4 },
+          borderRadius: 4,
+          border: 1,
+          borderColor: 'divider',
+          bgcolor: alpha(theme.palette.background.paper, 0.65),
+          display: 'grid',
+          gap: 4,
+          gridTemplateColumns: { xs: '1fr', md: '1.2fr 0.8fr' },
+        }}
+      >
+        <Box>
+          <Typography variant="overline" color="secondary" fontWeight={800} letterSpacing={1.5}>
+            ABOUT US
+          </Typography>
+          <Typography variant="h5" fontWeight={800} gutterBottom>
+            Progressive Music Philippines
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
+            Progressive Music Philippines is an independent live music and concert production platform dedicated to championing Filipino artists and live audiences. Built with Ethereum Sepolia smart contracts and instant e-wallet accessibility, our ticketing system eliminates counterfeit passes, protects fans with automated escrow refunds, and gives organizers real-time event transparency.
+          </Typography>
+        </Box>
+
+        <Box sx={{ borderLeft: { md: 1 }, borderColor: { md: 'divider' }, pl: { md: 4 } }}>
+          <Typography variant="overline" color="secondary" fontWeight={800} letterSpacing={1.5}>
+            CONTACT & SUPPORT
+          </Typography>
+          <Typography variant="h6" fontWeight={700} gutterBottom>
+            Need help with your tickets?
+          </Typography>
+          <Stack spacing={1} sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>
+            <Typography variant="body2">
+              <strong>Email:</strong> support@progressivemusic.ph
+            </Typography>
+            <Typography variant="body2">
+              <strong>Venue Operations:</strong> Metro Manila, Philippines
+            </Typography>
+            <Typography variant="body2">
+              <strong>Support Hours:</strong> Mon – Sun, 9:00 AM – 9:00 PM (PHT)
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ pt: 0.5 }}>
+              You can also click the floating <strong>Need Help?</strong> button at the bottom-right corner for instant step-by-step answers.
+            </Typography>
+          </Stack>
+        </Box>
+      </Box>
       <HelpDeskWidget />
     </Box>
   );
