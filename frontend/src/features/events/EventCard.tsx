@@ -57,6 +57,26 @@ const TierRow: React.FC<{ tier: Tier; busy: boolean; locked: boolean; onSelect: 
   );
 };
 
+function getEventBannerGradient(title: string): string {
+  const lower = title.toLowerCase();
+  if (lower.includes('acoustic') || lower.includes('sunset')) {
+    return 'linear-gradient(120deg, #b45309 0%, #db2777 100%)'; // Warm Sunset Amber -> Rose
+  }
+  if (lower.includes('rock') || lower.includes('indie') || lower.includes('fest')) {
+    return 'linear-gradient(120deg, #0f766e 0%, #6d28d9 100%)'; // Festival Teal -> Electric Violet
+  }
+  if (lower.includes('manila') || lower.includes('night')) {
+    return 'linear-gradient(120deg, #3b45c4 0%, #d6004f 100%)'; // Manila Night Indigo -> Crimson
+  }
+  const FALLBACKS = [
+    'linear-gradient(120deg, #1d4ed8 0%, #9333ea 100%)',
+    'linear-gradient(120deg, #047857 0%, #0284c7 100%)',
+    'linear-gradient(120deg, #be123c 0%, #ea580c 100%)',
+  ];
+  const hash = Array.from(title).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  return FALLBACKS[hash % FALLBACKS.length];
+}
+
 const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => {
   const { isConnected } = useWallet();
   const [selectedTier, setSelectedTier] = useState<Tier | null>(null);
@@ -70,6 +90,7 @@ const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => 
       setSelectedSeat(null);
     }
   };
+  const eventTitle = event.name ?? event.title ?? 'Event';
 
   return (
     <Card>
@@ -77,10 +98,10 @@ const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => 
         sx={{
           p: 3,
           color: '#fff',
-          background: 'linear-gradient(120deg, #3b45c4 0%, #d6004f 100%)',
+          background: getEventBannerGradient(eventTitle),
         }}
       >
-        <Typography variant="h5">{event.name ?? event.title ?? 'Event'}</Typography>
+        <Typography variant="h5">{eventTitle}</Typography>
         {event.description && (
           <Typography variant="body2" sx={{ opacity: 0.9, mt: 0.5 }}>
             {event.description}
