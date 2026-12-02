@@ -150,14 +150,21 @@ const TopBar: React.FC = () => {
             )
           )}
 
-          {isAuthenticated ? (
+                    {isAuthenticated ? (
             <>
               <NotificationBell />
-              <Chip
-                size="small"
-                label={`${user?.email ?? 'Signed in'} · ${user?.role ?? ''}`}
-                sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
-              />
+              <Tooltip title="Manage Profile, Wallet & Password">
+                <Chip
+                  size="small"
+                  clickable
+                  onClick={() => navigate('/profile')}
+                  label={`${user?.email ?? 'Signed in'} · ${user?.role ?? ''}`}
+                  sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                />
+              </Tooltip>
+              <Button size="small" variant="outlined" color="secondary" onClick={() => navigate('/profile')}>
+                Profile
+              </Button>
               <Button size="small" variant="outlined" onClick={handleLogout}>
                 Log out
               </Button>
