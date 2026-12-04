@@ -246,6 +246,26 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
     const tx = await chainWithSigner.purchaseTicket(onchainTicketId, { value: priceWei });
     const receipt = await tx.wait();
     const txHash = receipt.hash;
+        const { data: buyerProfile } = await supabase
+      .from('users')
+      .select('wallet_address')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (
+      buyerProfile?.wallet_address &&
+      !sameAddress(buyerProfile.wallet_address, relayer.address)
+    ) {
+      try {
+        const txTransfer = await chainWithSigner.transferTicket(
+          onchainTicketId,
+          buyerProfile.wallet_address
+        );
+        await txTransfer.wait();
+      } catch (transferErr) {
+        console.warn('[fiat-purchase] Auto-transfer to linked wallet skipped:', transferErr.message);
+      }
+    }
 
     const seatLabel = `${['GEN', 'PRE', 'VIP'][ticketTier]}-${String(ticketSeat).padStart(2, '0')}`;
     const qrCode = `TICKET-${onchainTicketId}-${userId}-${Date.now()}`;
@@ -391,7 +411,7 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
       .is('cancelled_at', null);
     const activeIds = (activeEvents || []).map((e) => e.id);
 
-    let query = supabase
+        let query = supabase
       .from('tickets')
       .select(`
         id,
@@ -399,7 +419,8 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
         seat_label,
         tier,
         status,
-        sessions ( session_name, starts_at, events ( name ) )
+        purchase_tx,
+        sessions ( session_name, starts_at, events ( name, contract_address ) )
       `)
       .eq('owner_id', userId)
       .order('created_at', { ascending: false });
@@ -419,6 +440,8 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
       seatLabel: row.seat_label ?? null,
       tier: row.tier ?? null,
       status: row.status ?? 'sold',
+      purchaseTx: row.purchase_tx ?? null,
+      contractAddress: row.sessions?.events?.contract_address ?? null,
     }));
 
     res.json({ tickets });
@@ -600,6 +623,86 @@ router.post('/sync-event-cancel', requireAuth, requireRole('organizer', 'admin')
   } catch (err) {
     console.error('[POST /sync-event-cancel]', err.message);
     res.status(500).json({ error: 'Failed to sync event cancellation' });
+  }
+});
+
+// POST /api/tickets/fiat-cancel
+// Cancels an e-wallet ticket via the relayer wallet on-chain (if still held by relayer)
+// and marks it as refunded (PHP sandbox, simulated) in Supabase.
+router.post('/fiat-cancel', requireAuth, async (req, res) => {
+  try {
+    const { dbId, onchainTicketId } = req.body || {};
+    if (!dbId && onchainTicketId === undefined) {
+      return res.status(400).json({ error: 'Ticket identifier is required.' });
+    }
+
+    let query = supabase
+      .from('tickets')
+      .select('id, onchain_ticket_id, owner_id, status, event_id, sessions(ends_at, events(name, contract_address))')
+      .eq('owner_id', req.user.id);
+
+    if (dbId) {
+      query = query.eq('id', dbId);
+    } else {
+      query = query.eq('onchain_ticket_id', onchainTicketId).eq('status', 'sold').limit(1);
+    }
+
+    const { data: ticket, error: findErr } = await query.maybeSingle();
+    if (findErr) throw findErr;
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found for your account.' });
+    }
+    if (ticket.status !== 'sold') {
+      return res.status(409).json({ error: `Cannot cancel a ticket with status "${ticket.status}".` });
+    }
+    if (ticket.sessions?.ends_at && new Date(ticket.sessions.ends_at) <= new Date()) {
+      return res.status(409).json({ error: 'Cannot cancel after the event has ended.' });
+    }
+
+    const targetContract = ticket.sessions?.events?.contract_address || CONTRACT_ADDRESS;
+    const relayer = new ethers.Wallet(process.env.SEPOLIA_PRIVATE_KEY, provider);
+    const chainWithSigner = new ethers.Contract(targetContract, contractArtifact.abi, relayer);
+
+    const onchain = await chainWithSigner.getTicket(ticket.onchain_ticket_id);
+    if (!sameAddress(onchain.owner, relayer.address)) {
+      return res.status(400).json({
+        error: 'This ticket is held in a personal MetaMask wallet. Connect that wallet and use Cancel ticket instead.',
+      });
+    }
+
+    let refundTxHash = null;
+    if (Number(onchain.status) === 1) {
+      const tx = await chainWithSigner.cancelTicket(ticket.onchain_ticket_id);
+      const receipt = await tx.wait();
+      refundTxHash = receipt.hash;
+    }
+
+    const { data: updated, error: updErr } = await supabase
+      .from('tickets')
+      .update({ status: 'refunded' })
+      .eq('id', ticket.id)
+      .eq('status', 'sold')
+      .select()
+      .maybeSingle();
+
+    if (updErr) throw updErr;
+    if (!updated) {
+      return res.status(409).json({ error: 'Ticket was already updated.' });
+    }
+
+    notify(req.user.id, {
+      type: 'refund',
+      title: 'Ticket cancelled · Refunded (PHP sandbox, simulated)',
+      message: `Ticket #${ticket.onchain_ticket_id} for ${ticket.sessions?.events?.name ?? 'the event'} was cancelled and marked Refunded (PHP sandbox, simulated).`,
+    });
+
+    return res.json({
+      message: 'Ticket cancelled · Refunded (PHP sandbox, simulated).',
+      refundTxHash,
+    });
+  } catch (err) {
+    console.error('[POST /fiat-cancel]', err.reason || err.message);
+    return res.status(500).json({ error: err.reason || err.message || 'Could not cancel e-wallet ticket.' });
   }
 });
 
