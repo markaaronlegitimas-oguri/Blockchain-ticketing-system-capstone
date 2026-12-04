@@ -133,7 +133,12 @@ const MyTicketsPage: React.FC = () => {
 
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 3 }}>
               {section.items.map((ticket, i) => (
-                <TicketCard key={`${ticket.id}-${ticket.seatLabel ?? i}`} ticket={ticket} onTransfer={setTransferId} />
+                <TicketCard
+                  key={`${ticket.id}-${ticket.seatLabel ?? i}`}
+                  ticket={ticket}
+                  onTransfer={setTransferId}
+                  onChanged={refresh}
+                />
               ))}
             </Box>
           </Box>
