@@ -27,4 +27,8 @@ export interface Ticket {
   // Optional: filled in later from Supabase (sessions), not from the blockchain
   eventName?: string;
   sessionDate?: string;
+  dbId?: string;
+  purchaseTx?: string;
+  contractAddress?: string;
+
 }

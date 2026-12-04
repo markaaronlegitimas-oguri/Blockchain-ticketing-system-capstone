@@ -6,13 +6,17 @@ import { useAuth } from '../auth/AuthContext';
 import { useWallet } from '../wallet/WalletProvider';
 
 interface TicketDetail {
+  dbId?: string;
   onchainTicketId: number;
   eventName: string | null;
   sessionDate: string | null;
   seatLabel: string | null;
   tier: string | null;
   status?: string | null;
+  purchaseTx?: string | null;
+  contractAddress?: string | null;
 }
+
 
 function mapDbStatus(status?: string | null): TicketStatus {
   switch ((status || '').toLowerCase()) {
@@ -48,12 +52,16 @@ export function useMyTickets() {
           token: accessToken,
         });
         for (const d of details || []) {
-          merged.set(d.onchainTicketId, {
+            merged.set(d.onchainTicketId, {
             id: d.onchainTicketId,
+            dbId: d.dbId,
             status: mapDbStatus(d.status),
+            tier: d.tier !== null && d.tier !== undefined ? (Number(d.tier) as any) : undefined,
             eventName: d.eventName ?? undefined,
             sessionDate: d.sessionDate ? formatDateTime(d.sessionDate) : undefined,
             seatLabel: d.seatLabel ?? undefined,
+            purchaseTx: d.purchaseTx ?? undefined,
+            contractAddress: d.contractAddress ?? undefined,
           });
         }
       }
