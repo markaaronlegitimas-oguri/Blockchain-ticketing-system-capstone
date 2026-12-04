@@ -44,7 +44,7 @@ export function useMyTickets() {
     setError(null);
 
     try {
-      const merged = new Map<number, Ticket>();
+      const merged = new Map<string, Ticket>();
 
       // 1. Load all tickets owned by the logged-in user in Supabase (includes GCash, Maya, QRPh, and MetaMask)
       if (accessToken) {
@@ -52,7 +52,8 @@ export function useMyTickets() {
           token: accessToken,
         });
         for (const d of details || []) {
-            merged.set(d.onchainTicketId, {
+          const key = `${(d.contractAddress || 'default').toLowerCase()}-${d.onchainTicketId}`;
+          merged.set(key, {
             id: d.onchainTicketId,
             dbId: d.dbId,
             status: mapDbStatus(d.status),
@@ -69,13 +70,15 @@ export function useMyTickets() {
       // 2. If a MetaMask wallet is also connected, merge/refresh live on-chain status
       if (contract && account) {
         try {
+          const defaultAddr = (await contract.getAddress()).toLowerCase();
           const ids = await contract.getTicketsOwnedBy(account);
           await Promise.all(
             ids.map(async (raw: any) => {
               const id = Number(raw.toString());
               const onchain = await contract.getTicket(id);
-              const existing = merged.get(id);
-              merged.set(id, {
+              const key = `${defaultAddr}-${id}`;
+              const existing = merged.get(key);
+              merged.set(key, {
                 ...existing,
                 id,
                 status: Number(onchain.status) as TicketStatus,
