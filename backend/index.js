@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 const contract = require('./contracts');
+const { getEventContract } = require('./relayerContract');
+const { enqueueRelayer } = require('./relayerQueue');
 const supabase = require('./supabaseClient');
 const authRoutes = require('./routes/auth');
 const slotRoutes = require('./routes/slots');
@@ -98,7 +100,7 @@ app.post('/api/tickets/check-in', requireAuth, requireRole('staff', 'admin'), as
 
     // Block entry if the event was cancelled
     const { data: evRow } = await supabase
-      .from('events').select('cancelled_at').eq('id', ticket.event_id).maybeSingle();
+      .from('events').select('cancelled_at, contract_address').eq('id', ticket.event_id).maybeSingle();
     if (evRow?.cancelled_at) {
       return res.status(409).json({ error: 'This event was cancelled. Entry is not allowed.' });
     }
@@ -132,9 +134,11 @@ app.post('/api/tickets/check-in', requireAuth, requireRole('staff', 'admin'), as
     });
 
     // Mirror the check-in on the blockchain (best effort, in the background so the gate scan stays fast)
-    contract
-      .validateTicket(updated.onchain_ticket_id)
-      .then((tx) => tx.wait())
+    // Uses the contract of THIS ticket's event (not only the default one) and the relayer queue.
+    enqueueRelayer(async () => {
+      const tx = await getEventContract(evRow?.contract_address).validateTicket(updated.onchain_ticket_id);
+      return tx.wait();
+    })
       .then(() => console.log(`Ticket ${updated.onchain_ticket_id} marked Used on-chain`))
       .catch((err) => console.error('On-chain validateTicket failed:', err.reason || err.message));
 
