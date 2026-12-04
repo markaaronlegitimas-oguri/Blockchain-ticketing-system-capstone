@@ -11,6 +11,7 @@ const contractArtifact = require('../EventTicket.json');
 const provider = new ethers.JsonRpcProvider(process.env.SEPOLIA_RPC_URL);
 const chain = new ethers.Contract(process.env.CONTRACT_ADDRESS, contractArtifact.abi, provider);
 const STATUS_NAMES = ['available', 'sold', 'used', 'cancelled', 'refunded'];
+const { withKeyLock } = require('../relayerQueue');
 const router = express.Router();
 
 // GET /api/events/:eventId/sessions
@@ -72,23 +73,27 @@ router.post('/slots/:slotId/book', requireAuth, async (req, res) => {
   const userId = req.user.id;
 
   try {
-    // Re-check availability right before booking (avoids race conditions
-    // where two people click "book" on the last seat at the same time)
-    const { data: available, error: availError } = await supabase
-      .rpc('slot_available_count', { p_slot_id: slotId });
+    // The availability check and the insert run one at a time for the same slot, so two
+    // people cannot both book the last seat (works for one running server instance).
+    const result = await withKeyLock(`book:${slotId}`, async () => {
+      const { data: available, error: availError } = await supabase
+        .rpc('slot_available_count', { p_slot_id: slotId });
+      if (availError) throw availError;
+      if (available === null || available <= 0) return { full: true };
 
-    if (availError) throw availError;
-    if (available === null || available <= 0) {
+      const { data: booking, error } = await supabase
+        .from('bookings')
+        .insert({ slot_id: slotId, user_id: userId, status: 'pending' })
+        .select('id, slot_id, status, expires_at')
+        .single();
+      if (error) throw error;
+      return { booking };
+    });
+
+    if (result.full) {
       return res.status(409).json({ error: 'This slot is fully booked.' });
     }
-
-    const { data: booking, error } = await supabase
-      .from('bookings')
-      .insert({ slot_id: slotId, user_id: userId, status: 'pending' })
-      .select('id, slot_id, status, expires_at')
-      .single();
-
-    if (error) throw error;
+    const booking = result.booking;
 
     const { data: slotRow } = await supabase
       .from('slots').select('tier').eq('id', slotId).single();
@@ -128,6 +133,10 @@ router.post('/bookings/:bookingId/confirm', requireAuth, async (req, res) => {
     }
     if (booking.user_id !== req.user.id) {
       return res.status(403).json({ error: 'This booking does not belong to you' });
+    }
+    if (booking.status === 'confirmed') {
+      // Already confirmed (the e-wallet purchase confirms the booking on the server).
+      return res.json({ message: 'Booking confirmed', booking });
     }
     if (booking.status !== 'pending') {
       return res.status(409).json({ error: `Booking is already ${booking.status}` });

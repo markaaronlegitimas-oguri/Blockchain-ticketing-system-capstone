@@ -7,6 +7,11 @@ const supabase = require('../supabaseClient');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const contractArtifact = require('../EventTicket.json');
 const { notify } = require('../notify');
+const { enqueueRelayer, userRateLimit } = require('../relayerQueue');
+const { relayer, getEventContract } = require('../relayerContract');
+
+// Limits for the e-wallet routes (they spend the relayer's test ETH)
+const fiatLimiter = userRateLimit({ windowMs: 60000, max: 6 });
 
 const router = express.Router();
 
@@ -169,7 +174,7 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
   }
 });
 // POST /api/tickets/fiat-purchase
-router.post('/fiat-purchase', requireAuth, async (req, res) => {
+router.post('/fiat-purchase', requireAuth, fiatLimiter, async (req, res) => {
   const { bookingId, paymentMethod, referenceNo, preferredTicketId } = req.body || {};
   const userId = req.user.id;
 
@@ -183,6 +188,7 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
     return res.status(500).json({ error: 'Relayer wallet is not configured on the server.' });
   }
 
+  let claimedBooking = false; // true while the booking is claimed but no ticket is minted yet
   try {
     const { data: booking, error: bookingError } = await supabase
       .from('bookings')
@@ -193,6 +199,200 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
     if (booking.user_id !== userId) return res.status(403).json({ error: 'This booking does not belong to you' });
     if (booking.status !== 'pending') return res.status(409).json({ error: `Booking is already ${booking.status}` });
     if (new Date(booking.expires_at) < new Date()) return res.status(409).json({ error: 'Booking expired' });
+
+    // Claim the booking in one step, so the same booking cannot be used for two purchases.
+    const { data: claimed, error: claimError } = await supabase
+      .from('bookings')
+      .update({ status: 'confirmed' })
+      .eq('id', bookingId)
+      .eq('status', 'pending')
+      .gt('expires_at', new Date().toISOString())
+      .select('id')
+      .maybeSingle();
+    if (claimError) throw claimError;
+    if (!claimed) return res.status(409).json({ error: 'This booking is already being processed.' });
+    claimedBooking = true;
+
+    const { data: slot, error: slotError } = await supabase
+      .from('slots')
+      .select('id, session_id, tier')
+      .eq('id', booking.slot_id)
+      .single();
+    if (slotError || !slot) throw slotError || new Error('Slot not found');
+
+    const { data: session, error: sessionError } = await supabase
+      .from('sessions')
+      .select('id, event_id')
+      .eq('id', slot.session_id)
+      .single();
+    if (sessionError || !session) throw sessionError || new Error('Session not found');
+
+    const { data: evRow } = await supabase
+      .from('events').select('contract_address').eq('id', session.event_id).single();
+    const targetContract = evRow?.contract_address || CONTRACT_ADDRESS;
+
+    // All relayer transactions run one at a time, and the seat is chosen inside the queue,
+    // so two e-wallet buyers never get the same seat or the same nonce.
+    const minted = await enqueueRelayer(async () => {
+      const chainWithSigner = getEventContract(targetContract);
+      const allTickets = await chainWithSigner.getAllTickets();
+
+      let availableTicket = null;
+      if (preferredTicketId !== undefined && preferredTicketId !== null) {
+        availableTicket = allTickets.find(
+          (t) =>
+            Number(t.id) === Number(preferredTicketId) &&
+            Number(t.status) === 0 &&
+            Number(t.tier) === Number(slot.tier)
+        );
+        if (!availableTicket) {
+          const err = new Error('The selected seat is no longer available. Please choose another seat.');
+          err.status = 409;
+          throw err;
+        }
+      } else {
+        availableTicket = allTickets.find(
+          (t) => Number(t.status) === 0 && Number(t.tier) === Number(slot.tier)
+        );
+      }
+      if (!availableTicket) {
+        const err = new Error('No available seats remaining in this tier.');
+        err.status = 409;
+        throw err;
+      }
+
+      const id = Number(availableTicket.id);
+      const tier = Number(availableTicket.tier);
+      const seat = Number(availableTicket.seat);
+      const tierPrices = await chainWithSigner.getTierPrices();
+
+      const tx = await chainWithSigner.purchaseTicket(id, { value: tierPrices[tier] });
+      const receipt = await tx.wait();
+
+      const { data: buyerProfile } = await supabase
+        .from('users')
+        .select('wallet_address')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (buyerProfile?.wallet_address && !sameAddress(buyerProfile.wallet_address, relayer.address)) {
+        try {
+          const txTransfer = await chainWithSigner.transferTicket(id, buyerProfile.wallet_address);
+          await txTransfer.wait();
+        } catch (transferErr) {
+          console.warn('[fiat-purchase] Auto-transfer to linked wallet skipped:', transferErr.message);
+        }
+      }
+      return { onchainTicketId: id, ticketTier: tier, ticketSeat: seat, txHash: receipt.hash };
+    });
+    claimedBooking = false; // the ticket is minted, so the booking must stay confirmed
+    const { onchainTicketId, ticketTier, ticketSeat, txHash } = minted;
+
+    const seatLabel = `${['GEN', 'PRE', 'VIP'][ticketTier]}-${String(ticketSeat).padStart(2, '0')}`;
+
+    if (!sameAddress(buyer, userRow.wallet_address)) {
+      return res.status(403).json({ error: 'The buyer wallet does not match your linked wallet' });
+    }
+
+    const { data: existing } = await supabase
+      .from('tickets')
+      .select('*')
+      .eq('event_id', session.event_id)
+      .eq('onchain_ticket_id', onchainTicketId)
+      .maybeSingle();
+
+    if (existing) {
+      if (existing.owner_id === userId) {
+        return res.json({ message: 'Ticket already recorded', ticket: existing });
+      }
+      return res.status(409).json({ error: 'This on-chain ticket is already recorded for another user' });
+    }
+
+    if (booking.status !== 'pending') {
+      return res.status(409).json({ error: `Booking is already ${booking.status}` });
+    }
+    if (new Date(booking.expires_at) < new Date()) {
+      return res.status(409).json({ error: 'Booking expired before the purchase was verified' });
+    }
+
+    const qrCode = `TICKET-${onchainTicketId}-${userId}-${Date.now()}`;
+    const { data: ticket, error: insertError } = await supabase
+      .from('tickets')
+      .insert({
+        onchain_ticket_id: onchainTicketId,
+        event_id: session.event_id,
+        session_id: session.id,
+        owner_id: userId,
+        status: 'sold',
+        qr_code: qrCode,
+        purchase_tx: txHash,
+        tier: ticketTier,
+        seat: ticketSeat,
+        seat_label: seatLabel,
+      })
+      .select()
+      .single();
+
+    if (insertError) {
+      if (insertError.code === '23505') {
+        return res.status(409).json({ error: 'This ticket was already recorded' });
+      }
+      throw insertError;
+    }
+
+    const { data: eventRow } = await supabase
+      .from('events').select('name').eq('id', session.event_id).maybeSingle();
+    notify(userId, {
+      type: 'ticket_confirmation',
+      title: 'Ticket confirmed',
+      message: `Your ticket #${onchainTicketId} for ${eventRow?.name ?? 'the event'} is confirmed. Open My Tickets to show your entry QR.`,
+    });
+
+    res.status(201).json({ message: 'Purchase verified', ticket });
+  } catch (error) {
+    console.error('[POST /verify-purchase]', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+// POST /api/tickets/fiat-purchase
+router.post('/fiat-purchase', requireAuth, fiatLimiter, async (req, res) => {
+  const { bookingId, paymentMethod, referenceNo, preferredTicketId } = req.body || {};
+  const userId = req.user.id;
+
+  if (!bookingId) {
+    return res.status(400).json({ error: 'bookingId is required' });
+  }
+  if (!['gcash', 'maya', 'qrph'].includes(String(paymentMethod).toLowerCase())) {
+    return res.status(400).json({ error: 'Invalid payment method. Choose GCash, Maya, or QRPh.' });
+  }
+  if (!process.env.SEPOLIA_PRIVATE_KEY) {
+    return res.status(500).json({ error: 'Relayer wallet is not configured on the server.' });
+  }
+
+  let claimedBooking = false; // true while the booking is claimed but no ticket is minted yet
+  try {
+    const { data: booking, error: bookingError } = await supabase
+      .from('bookings')
+      .select('id, user_id, slot_id, status, expires_at')
+      .eq('id', bookingId)
+      .single();
+    if (bookingError || !booking) return res.status(404).json({ error: 'Booking not found' });
+    if (booking.user_id !== userId) return res.status(403).json({ error: 'This booking does not belong to you' });
+    if (booking.status !== 'pending') return res.status(409).json({ error: `Booking is already ${booking.status}` });
+    if (new Date(booking.expires_at) < new Date()) return res.status(409).json({ error: 'Booking expired' });
+
+    // Claim the booking in one step, so the same booking cannot be used for two purchases.
+    const { data: claimed, error: claimError } = await supabase
+      .from('bookings')
+      .update({ status: 'confirmed' })
+      .eq('id', bookingId)
+      .eq('status', 'pending')
+      .gt('expires_at', new Date().toISOString())
+      .select('id')
+      .maybeSingle();
+    if (claimError) throw claimError;
+    if (!claimed) return res.status(409).json({ error: 'This booking is already being processed.' });
+    claimedBooking = true;
 
     const { data: slot, error: slotError } = await supabase
       .from('slots')
@@ -289,6 +489,8 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
 
     if (insertError) throw insertError;
 
+    await supabase.from('bookings').update({ ticket_id: ticket.id }).eq('id', bookingId);
+
     const { data: eventRow } = await supabase
       .from('events').select('name').eq('id', session.event_id).maybeSingle();
     const methodLabel = String(paymentMethod).toUpperCase();
@@ -301,7 +503,11 @@ router.post('/fiat-purchase', requireAuth, async (req, res) => {
     res.status(201).json({ message: 'Fiat purchase verified & minted on-chain', ticket, txHash });
   } catch (error) {
     console.error('[POST /fiat-purchase]', error.message);
-    res.status(500).json({ error: error.reason || error.message || 'Fiat checkout failed' });
+    if (claimedBooking) {
+      // nothing was minted, so give the booking back to the buyer
+      await supabase.from('bookings').update({ status: 'pending' }).eq('id', bookingId).eq('status', 'confirmed').is('ticket_id', null);
+    }
+    res.status(error.status || 500).json({ error: error.reason || error.message || 'Fiat checkout failed' });
   }
 });
 
@@ -629,7 +835,7 @@ router.post('/sync-event-cancel', requireAuth, requireRole('organizer', 'admin')
 // POST /api/tickets/fiat-cancel
 // Cancels an e-wallet ticket via the relayer wallet on-chain (if still held by relayer)
 // and marks it as refunded (PHP sandbox, simulated) in Supabase.
-router.post('/fiat-cancel', requireAuth, async (req, res) => {
+router.post('/fiat-cancel', requireAuth, fiatLimiter, async (req, res) => {
   try {
     const { dbId, onchainTicketId } = req.body || {};
     if (!dbId && onchainTicketId === undefined) {
@@ -660,22 +866,25 @@ router.post('/fiat-cancel', requireAuth, async (req, res) => {
     }
 
     const targetContract = ticket.sessions?.events?.contract_address || CONTRACT_ADDRESS;
-    const relayer = new ethers.Wallet(process.env.SEPOLIA_PRIVATE_KEY, provider);
-    const chainWithSigner = new ethers.Contract(targetContract, contractArtifact.abi, relayer);
-
-    const onchain = await chainWithSigner.getTicket(ticket.onchain_ticket_id);
-    if (!sameAddress(onchain.owner, relayer.address)) {
+    // The cancel transaction goes through the relayer queue (one transaction at a time).
+    const chainResult = await enqueueRelayer(async () => {
+      const chainWithSigner = getEventContract(targetContract);
+      const onchain = await chainWithSigner.getTicket(ticket.onchain_ticket_id);
+      if (!sameAddress(onchain.owner, relayer.address)) return { notHeld: true };
+      let hash = null;
+      if (Number(onchain.status) === 1) {
+        const tx = await chainWithSigner.cancelTicket(ticket.onchain_ticket_id);
+        const receipt = await tx.wait();
+        hash = receipt.hash;
+      }
+      return { refundTxHash: hash };
+    });
+    if (chainResult.notHeld) {
       return res.status(400).json({
         error: 'This ticket is held in a personal MetaMask wallet. Connect that wallet and use Cancel ticket instead.',
       });
     }
-
-    let refundTxHash = null;
-    if (Number(onchain.status) === 1) {
-      const tx = await chainWithSigner.cancelTicket(ticket.onchain_ticket_id);
-      const receipt = await tx.wait();
-      refundTxHash = receipt.hash;
-    }
+    const refundTxHash = chainResult.refundTxHash;
 
     const { data: updated, error: updErr } = await supabase
       .from('tickets')
