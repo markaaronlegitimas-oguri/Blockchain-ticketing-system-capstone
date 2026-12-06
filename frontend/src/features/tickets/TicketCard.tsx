@@ -177,7 +177,7 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticket, onTransfer, onChanged }
                 </Typography>
                 <Box sx={{ mt: 0.5 }}>
                   <Link
-                    href={`https://etherscan.io{ticket.purchaseTx}`}
+                    href={`https://sepolia.etherscan.io/tx/${ticket.purchaseTx}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     underline="hover"
