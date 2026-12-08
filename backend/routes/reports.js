@@ -99,8 +99,8 @@ router.get('/sales.csv', ...guard, async (req, res) => {
       const checkedIn = confirmed.filter((b) => ticketById[b.ticket_id]?.status === 'used').length;
       const price = Number(slot.price) || Number(event.ticket_price) || 0;
       const revenue = Number((sold * price).toFixed(6));
-      // A cancelled seat is not put back on sale by the current contract, so it stays unavailable
-      const remaining = Math.max(slot.capacity - confirmed.length, 0);
+      // A cancelled seat is put back on sale, so only the tickets that are still sold are taken
+      const remaining = Math.max(slot.capacity - sold, 0);
 
       rows.push([
         event.name, session.session_name, new Date(session.starts_at).toISOString(),

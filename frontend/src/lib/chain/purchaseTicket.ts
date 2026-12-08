@@ -1,6 +1,10 @@
 import { ethers } from 'ethers';
 import { TicketStatus } from './ticketTypes';
 
+// A seat is on sale when it was never sold, or when its owner cancelled it.
+const isForSale = (t: any) =>
+  Number(t.status) === TicketStatus.Unsold || Number(t.status) === TicketStatus.Cancelled;
+
 export interface PurchaseResult {
   txHash: string;
   ticketId: number;
@@ -19,7 +23,7 @@ export async function purchaseTicketOnChain(
     const target = all.find(
       (t: any) =>
         Number(t.id.toString()) === Number(preferredTicketId) &&
-        Number(t.status) === TicketStatus.Unsold &&
+        isForSale(t) &&
         Number(t.tier) === tier
     );
     if (!target) {
@@ -31,7 +35,7 @@ export async function purchaseTicketOnChain(
   }
 
   const available: number[] = all
-    .filter((t: any) => Number(t.status) === TicketStatus.Unsold && Number(t.tier) === tier)
+    .filter((t: any) => isForSale(t) && Number(t.tier) === tier)
     .map((t: any) => Number(t.id.toString()));
 
   if (available.length === 0) {
@@ -47,7 +51,7 @@ export async function purchaseTicketOnChain(
     } catch (err: any) {
       if (err?.code === 4001 || err?.code === 'ACTION_REJECTED') throw err;
       const t = await contract.getTicket(ticketId);
-      if (Number(t.status) === TicketStatus.Unsold) throw err;
+      if (isForSale(t)) throw err;
       lastError = err;
     }
   }

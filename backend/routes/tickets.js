@@ -13,6 +13,26 @@ const { relayer, getEventContract } = require('../relayerContract');
 // Limits for the e-wallet routes (they spend the relayer's test ETH)
 const fiatLimiter = userRateLimit({ windowMs: 60000, max: 6 });
 
+// A seat can be bought when it was never sold (0 = Unsold) or when its owner cancelled it (3 = Cancelled).
+const isSeatForSale = (t) => Number(t.status) === 0 || Number(t.status) === 3;
+const isVoidedStatus = (s) => s === 'cancelled' || s === 'refunded';
+
+// Saves the ticket of a purchase. When the seat was cancelled and is now bought again, the
+// old row of that seat is reused for the new owner, because (event_id, onchain_ticket_id) is unique.
+async function saveTicketRow(row) {
+  const { data: ex } = await supabase
+    .from('tickets').select('id, status')
+    .eq('event_id', row.event_id).eq('onchain_ticket_id', row.onchain_ticket_id).maybeSingle();
+  if (ex && isVoidedStatus(ex.status)) {
+    await supabase.from('bookings').delete().eq('ticket_id', ex.id);
+    return await supabase.from('tickets')
+      .update({ ...row, checked_in_at: null })
+      .eq('id', ex.id).in('status', ['cancelled', 'refunded'])
+      .select().single();
+  }
+  return await supabase.from('tickets').insert(row).select().single();
+}
+
 const router = express.Router();
 
 const CONTRACT_ADDRESS = process.env.CONTRACT_ADDRESS;
@@ -120,7 +140,7 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
       .eq('onchain_ticket_id', onchainTicketId)
       .maybeSingle();
 
-    if (existing) {
+    if (existing && !isVoidedStatus(existing.status)) {
       if (existing.owner_id === userId) {
         return res.json({ message: 'Ticket already recorded', ticket: existing });
       }
@@ -135,22 +155,18 @@ router.post('/verify-purchase', requireAuth, async (req, res) => {
     }
 
     const qrCode = `TICKET-${onchainTicketId}-${userId}-${Date.now()}`;
-    const { data: ticket, error: insertError } = await supabase
-      .from('tickets')
-      .insert({
-        onchain_ticket_id: onchainTicketId,
-        event_id: session.event_id,
-        session_id: session.id,
-        owner_id: userId,
-        status: 'sold',
-        qr_code: qrCode,
-        purchase_tx: txHash,
-        tier: ticketTier,
-        seat: ticketSeat,
-        seat_label: seatLabel,
-      })
-      .select()
-      .single();
+    const { data: ticket, error: insertError } = await saveTicketRow({
+      onchain_ticket_id: onchainTicketId,
+      event_id: session.event_id,
+      session_id: session.id,
+      owner_id: userId,
+      status: 'sold',
+      qr_code: qrCode,
+      purchase_tx: txHash,
+      tier: ticketTier,
+      seat: ticketSeat,
+      seat_label: seatLabel,
+    });
 
     if (insertError) {
       if (insertError.code === '23505') {
@@ -242,7 +258,7 @@ router.post('/fiat-purchase', requireAuth, fiatLimiter, async (req, res) => {
         availableTicket = allTickets.find(
           (t) =>
             Number(t.id) === Number(preferredTicketId) &&
-            Number(t.status) === 0 &&
+            isSeatForSale(t) &&
             Number(t.tier) === Number(slot.tier)
         );
         if (!availableTicket) {
@@ -252,7 +268,7 @@ router.post('/fiat-purchase', requireAuth, fiatLimiter, async (req, res) => {
         }
       } else {
         availableTicket = allTickets.find(
-          (t) => Number(t.status) === 0 && Number(t.tier) === Number(slot.tier)
+          (t) => isSeatForSale(t) && Number(t.tier) === Number(slot.tier)
         );
       }
       if (!availableTicket) {
@@ -292,22 +308,18 @@ router.post('/fiat-purchase', requireAuth, fiatLimiter, async (req, res) => {
 
     const qrCode = `TICKET-${onchainTicketId}-${userId}-${Date.now()}`;
 
-    const { data: ticket, error: insertError } = await supabase
-      .from('tickets')
-      .insert({
-        onchain_ticket_id: onchainTicketId,
-        event_id: session.event_id,
-        session_id: session.id,
-        owner_id: userId,
-        status: 'sold',
-        qr_code: qrCode,
-        purchase_tx: txHash,
-        tier: ticketTier,
-        seat: ticketSeat,
-        seat_label: seatLabel,
-      })
-      .select()
-      .single();
+    const { data: ticket, error: insertError } = await saveTicketRow({
+      onchain_ticket_id: onchainTicketId,
+      event_id: session.event_id,
+      session_id: session.id,
+      owner_id: userId,
+      status: 'sold',
+      qr_code: qrCode,
+      purchase_tx: txHash,
+      tier: ticketTier,
+      seat: ticketSeat,
+      seat_label: seatLabel,
+    });
 
     if (insertError) throw insertError;
 

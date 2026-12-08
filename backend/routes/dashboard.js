@@ -20,7 +20,7 @@ router.get(
         supabase.from('sessions').select('id, event_id, session_name, starts_at'),
         supabase.from('slots').select('id, session_id, slot_name, price, capacity, tier'),
         supabase.from('tickets').select('id, event_id, session_id, tier, status'),
-        supabase.from('bookings').select('id, slot_id, status, expires_at'),
+        supabase.from('bookings').select('id, slot_id, status, expires_at, ticket_id'),
       ]);
 
       for (const r of [events, sessions, slots, tickets, bookings]) {
@@ -33,8 +33,13 @@ router.get(
       // Bookings per slot: confirmed ones, and pending holds that have not expired yet.
       const confirmedBySlot = {};
       const pendingBySlot = {};
+      const ticketById = {};
+      for (const t of tickets.data) ticketById[t.id] = t;
       for (const b of bookings.data) {
         if (b.status === 'confirmed') {
+          // a cancelled or refunded seat is back on sale, so its old booking no longer counts
+          const tk = ticketById[b.ticket_id];
+          if (tk && !isSold(tk)) continue;
           confirmedBySlot[b.slot_id] = (confirmedBySlot[b.slot_id] || 0) + 1;
         } else if (b.status === 'pending' && new Date(b.expires_at).getTime() > now) {
           pendingBySlot[b.slot_id] = (pendingBySlot[b.slot_id] || 0) + 1;

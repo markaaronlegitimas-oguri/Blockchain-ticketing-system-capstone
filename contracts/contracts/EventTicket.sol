@@ -104,7 +104,11 @@ contract EventTicket {
 
     function purchaseTicket(uint256 ticketId) external payable ticketExists(ticketId) eventNotCancelled {
         Ticket storage t = tickets[ticketId];
-        require(t.status == TicketStatus.Unsold, "Ticket is not available for purchase");
+        // A seat is on sale when it was never sold, or when its owner cancelled it and got a refund.
+        require(
+            t.status == TicketStatus.Unsold || t.status == TicketStatus.Cancelled,
+            "Ticket is not available for purchase"
+        );
         require(msg.value == tierPrice[t.tier], "Incorrect payment amount");
         t.owner = msg.sender;
         t.status = TicketStatus.Sold;
@@ -146,6 +150,8 @@ contract EventTicket {
         require(t.status == TicketStatus.Sold, "Only sold, unused tickets can be cancelled");
         uint256 refundAmount = t.purchasePrice;
         t.status = TicketStatus.Cancelled;
+        t.owner = address(0);                       // the seat has no owner until it is bought again
+        _removeFromOwnedList(msg.sender, ticketId);
         heldFunds -= refundAmount;
         (bool sent, ) = msg.sender.call{value: refundAmount}("");
         require(sent, "Refund transfer failed");
