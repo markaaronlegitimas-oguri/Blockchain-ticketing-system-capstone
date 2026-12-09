@@ -42,18 +42,20 @@ function matchesCategory(title: string, desc: string, cat: EventCategory): boole
 const EventsPage: React.FC = () => {
   const { events, loading, error, reload } = useEvents();
   const { buy, buyingTierId, notice, clearNotice } = usePurchase(() => reload(true));
-  const { contract, isConnected } = useWallet();
+  const { getContract, isConnected } = useWallet();
+  const priceAddress = events.find((e) => e.contract_address)?.contract_address ?? null;
   const [onchainPrices, setOnchainPrices] = useState<string[] | null>(null);
   const [category, setCategory] = useState<EventCategory>('all');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    if (!contract) {
+    const c = isConnected ? getContract(priceAddress) : null;
+    if (!c) {
       setOnchainPrices(null);
       return;
     }
     let cancelled = false;
-    contract
+    c
       .getTierPrices()
       .then((wei: ethers.BigNumber[]) => {
         if (!cancelled) setOnchainPrices(wei.map((w) => ethers.utils.formatEther(w)));
@@ -64,7 +66,7 @@ const EventsPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [contract]);
+  }, [getContract, isConnected, priceAddress]);
 
   const filteredEvents = useMemo(() => {
     const q = search.trim().toLowerCase();

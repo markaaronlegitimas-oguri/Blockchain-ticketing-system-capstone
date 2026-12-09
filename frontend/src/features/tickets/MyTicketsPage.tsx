@@ -15,11 +15,12 @@ const TIER_SECTIONS: { tier: number; label: string; accent: string; textColor: s
 ];
 
 const MyTicketsPage: React.FC = () => {
-  const { contract } = useWallet();
+  const { getContract } = useWallet();
   const { accessToken, isAuthenticated } = useAuth();
   const { tickets, loading, error, refresh } = useMyTickets();
 
   const [transferId, setTransferId] = useState<number | null>(null);
+  const [transferAddr, setTransferAddr] = useState<string | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferError, setTransferError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -39,15 +40,19 @@ const MyTicketsPage: React.FC = () => {
 
   const closeTransfer = () => {
     setTransferId(null);
+    setTransferAddr(null);
     setTransferError(null);
   };
 
   const confirmTransfer = async (recipient: string) => {
+    const contract = getContract(transferAddr);
     if (!contract || transferId === null) {
       setTransferError('Connect your MetaMask wallet on Sepolia to transfer an on-chain ticket.');
       return;
     }
-    const ticket = tickets.find((t) => t.id === transferId);
+    const ticket = tickets.find(
+      (t) => t.id === transferId && (t.contractAddress ?? null) === (transferAddr ?? null)
+    );
     if (ticket?.status !== TicketStatus.Sold) {
       setTransferError('Only valid, unused tickets can be transferred.');
       return;
@@ -136,7 +141,10 @@ const MyTicketsPage: React.FC = () => {
                 <TicketCard
                   key={`${ticket.id}-${ticket.seatLabel ?? i}`}
                   ticket={ticket}
-                  onTransfer={setTransferId}
+                  onTransfer={(id, addr) => {
+                    setTransferId(id);
+                    setTransferAddr(addr ?? null);
+                  }}
                   onChanged={refresh}
                 />
               ))}

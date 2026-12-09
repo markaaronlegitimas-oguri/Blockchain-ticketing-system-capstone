@@ -1,14 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Typography,
 } from '@mui/material';
 import { useContractState } from '../tickets/useContractState';
 import { useRefunds } from '../tickets/useRefunds';
+import { apiRequest } from '../../lib/api';
 
-/** Event status, Cancel event and Withdraw proceeds. Only shown when the organizer wallet is connected. */
-const EventControls: React.FC = () => {
-  const { state, reload } = useContractState();
-  const { busy, notice, clearNotice, cancelEvent, withdrawProceeds } = useRefunds(reload);
+interface Props {
+  eventName: string;
+  contractAddress: string;
+}
+
+/** Event status, Cancel event and Withdraw proceeds for ONE event contract. Only shown to the organizer wallet. */
+const EventControlCard: React.FC<Props> = ({ eventName, contractAddress }) => {
+  const { state, reload } = useContractState(contractAddress);
+  const { busy, notice, clearNotice, cancelEvent, withdrawProceeds } = useRefunds(contractAddress, reload);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   if (!state || !state.isOrganizer) return null;
@@ -18,7 +24,7 @@ const EventControls: React.FC = () => {
   return (
     <Card sx={{ p: 2.5, mb: 3, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-        <Typography variant="h6">Event controls</Typography>
+        <Typography variant="h6">Event controls: {eventName}</Typography>
         <Chip
           color={state.eventCancelled ? 'error' : 'success'}
           label={state.eventCancelled ? 'Cancelled' : 'Active'}
@@ -69,6 +75,29 @@ const EventControls: React.FC = () => {
         </DialogActions>
       </Dialog>
     </Card>
+  );
+};
+
+/** One control card per event, each talking to that event's own contract. */
+const EventControls: React.FC = () => {
+  const [events, setEvents] = useState<{ id: string; name?: string; title?: string; contract_address?: string | null }[]>([]);
+  useEffect(() => {
+    apiRequest<{ events: any[] }>('/events')
+      .then((r) => setEvents(r.events || []))
+      .catch(() => setEvents([]));
+  }, []);
+  return (
+    <>
+      {events
+        .filter((e) => e.contract_address)
+        .map((e) => (
+          <EventControlCard
+            key={e.id}
+            eventName={e.name ?? e.title ?? 'Event'}
+            contractAddress={e.contract_address as string}
+          />
+        ))}
+    </>
   );
 };
 

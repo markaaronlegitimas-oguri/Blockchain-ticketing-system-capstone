@@ -32,14 +32,14 @@ function mapDbStatus(status?: string | null): TicketStatus {
 }
 
 export function useMyTickets() {
-  const { contract, account } = useWallet();
+  const { getContract, account } = useWallet();
   const { accessToken, isAuthenticated } = useAuth();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    if (!isAuthenticated && (!contract || !account)) return;
+    if (!isAuthenticated && !account) return;
     setLoading(true);
     setError(null);
 
@@ -67,26 +67,34 @@ export function useMyTickets() {
         }
       }
 
-      // 2. If a MetaMask wallet is also connected, merge/refresh live on-chain status
-      if (contract && account) {
-        try {
-          const defaultAddr = (await contract.getAddress()).toLowerCase();
-          const ids = await contract.getTicketsOwnedBy(account);
-          await Promise.all(
-            ids.map(async (raw: any) => {
-              const id = Number(raw.toString());
-              const onchain = await contract.getTicket(id);
-              const key = `${defaultAddr}-${id}`;
-              const existing = merged.get(key);
-              merged.set(key, {
-                ...existing,
-                id,
-                status: Number(onchain.status) as TicketStatus,
-              });
-            })
-          );
-        } catch (chainErr) {
-          console.warn('Could not read wallet tickets from chain:', chainErr);
+      // 2. If a MetaMask wallet is connected, refresh the live on-chain status for each event contract
+      if (account) {
+        const addrs = new Set<string>();
+        for (const t of merged.values()) if (t.contractAddress) addrs.add(t.contractAddress);
+        const defaultC = getContract(null);
+        if (defaultC) addrs.add(defaultC.address);
+        for (const addr of addrs) {
+          try {
+            const c: any = getContract(addr);
+            if (!c) continue;
+            const ids = await c.getTicketsOwnedBy(account);
+            await Promise.all(
+              ids.map(async (raw: any) => {
+                const id = Number(raw.toString());
+                const onchain = await c.getTicket(id);
+                const key = `${addr.toLowerCase()}-${id}`;
+                const existing = merged.get(key);
+                merged.set(key, {
+                  ...existing,
+                  id,
+                  contractAddress: existing?.contractAddress ?? addr,
+                  status: Number(onchain.status) as TicketStatus,
+                });
+              })
+            );
+          } catch (chainErr) {
+            console.warn('Could not read wallet tickets from chain:', addr, chainErr);
+          }
         }
       }
 
@@ -97,17 +105,11 @@ export function useMyTickets() {
     } finally {
       setLoading(false);
     }
-  }, [contract, account, accessToken, isAuthenticated]);
+  }, [getContract, account, accessToken, isAuthenticated]);
 
   useEffect(() => {
     refresh();
-    if (!contract?.filters?.TicketTransferred) return;
-    const filter = contract.filters.TicketTransferred();
-    contract.on(filter, refresh);
-    return () => {
-      contract.off(filter, refresh);
-    };
-  }, [contract, refresh]);
+  }, [refresh]);
 
   return { tickets, loading, error, refresh };
 }

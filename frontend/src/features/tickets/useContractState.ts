@@ -13,17 +13,17 @@ export interface ContractState {
 }
 
 /** Reads the event status straight from the smart contract. */
-export function useContractState() {
-  const { contract } = useWallet();
+export function useContractState(contractAddress?: string | null) {
+  const { getContract, account } = useWallet();
   const [state, setState] = useState<ContractState | null>(null);
 
   const reload = useCallback(async () => {
-    if (!contract) {
+    const c: any = getContract(contractAddress);
+    if (!c) {
       setState(null);
       return;
     }
     try {
-      const c: any = contract;
       const [eventCancelled, proceedsWithdrawn, eventEnd, heldFunds, organizer, account] = await Promise.all([
         c.eventCancelled(),
         c.proceedsWithdrawn(),
@@ -44,7 +44,7 @@ export function useContractState() {
     } catch {
       setState(null);
     }
-  }, [contract]);
+  }, [contractAddress, account, getContract]);
 
   useEffect(() => {
     reload();

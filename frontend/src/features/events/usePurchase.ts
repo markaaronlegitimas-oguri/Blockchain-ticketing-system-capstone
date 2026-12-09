@@ -12,7 +12,7 @@ export interface Notice {
 
 export function usePurchase(onPurchased: () => void) {
   const { accessToken, isAuthenticated } = useAuth();
-  const { contract, isConnected } = useWallet();
+  const { getContract, isConnected } = useWallet();
   const [buyingTierId, setBuyingTierId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -21,7 +21,8 @@ export function usePurchase(onPurchased: () => void) {
       tierId: string,
       method: PaymentMethod = 'metamask',
       referenceNo?: string,
-      preferredTicketId?: number
+      preferredTicketId?: number,
+      contractAddress?: string | null
     ) => {
       setNotice(null);
       if (!isAuthenticated || !accessToken) {
@@ -29,7 +30,7 @@ export function usePurchase(onPurchased: () => void) {
         return false;
       }
 
-      if (method === 'metamask' && (!isConnected || !contract)) {
+      if (method === 'metamask' && (!isConnected || !getContract(contractAddress))) {
         setNotice({ severity: 'warning', text: 'Please connect your MetaMask wallet on the Sepolia network first.' });
         return false;
       }
@@ -41,7 +42,7 @@ export function usePurchase(onPurchased: () => void) {
 
         let ticket: any;
         if (method === 'metamask') {
-          const paid = await purchaseTicketOnChain(contract!, Number(tier), preferredTicketId);
+          const paid = await purchaseTicketOnChain(getContract(contractAddress)!, Number(tier), preferredTicketId);
           txHash = paid.txHash;
           const verified = await apiRequest('/tickets/verify-purchase', {
             method: 'POST',
@@ -89,7 +90,7 @@ export function usePurchase(onPurchased: () => void) {
         setBuyingTierId(null);
       }
     },
-    [accessToken, contract, isAuthenticated, isConnected, onPurchased]
+    [accessToken, getContract, isAuthenticated, isConnected, onPurchased]
   );
 
   return { buy, buyingTierId, notice, clearNotice: () => setNotice(null) };

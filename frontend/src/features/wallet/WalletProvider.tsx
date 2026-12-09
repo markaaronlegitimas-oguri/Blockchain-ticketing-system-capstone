@@ -18,6 +18,8 @@ export interface WalletValue {
   chainId: number | null;
   balance: string;
   contract: ethers.Contract | null;
+  /** Contract of one specific event (its own address). Falls back to the default address. */
+  getContract: (address?: string | null) => ethers.Contract | null;
   /** True when the connected wallet deployed the ticket contract. */
   isOrganizer: boolean;
   isConnected: boolean;
@@ -33,6 +35,7 @@ const WalletContext = createContext<WalletValue>({
   chainId: null,
   balance: '0',
   contract: null,
+  getContract: () => null,
   isOrganizer: false,
   isConnected: false,
   connecting: false,
@@ -187,12 +190,25 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }).catch((err) => console.warn('Could not link wallet:', err.message));
   }, [session?.account, accessToken]);
 
+  const connectedAccount = session?.account ?? null;
+  const getContract = useCallback(
+    (address?: string | null) => {
+      const eth = window.ethereum;
+      const addr = address || CONTRACT_ADDRESS;
+      if (!eth || !addr || !connectedAccount) return null;
+      const signer = new ethers.providers.Web3Provider(eth).getSigner();
+      return new ethers.Contract(addr, abi as unknown as ethers.ContractInterface, signer);
+    },
+    [connectedAccount]
+  );
+
   const value = useMemo<WalletValue>(
     () => ({
       account: session?.account ?? null,
       chainId: session?.chainId ?? null,
       balance: session?.balance ?? '0',
       contract: session?.contract ?? null,
+      getContract,
       isOrganizer: session?.isOrganizer ?? false,
       isConnected: !!session,
       connecting,
@@ -201,7 +217,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       switchWallet,
       disconnect,
     }),
-    [session, connecting, error, connect, switchWallet, disconnect]
+    [session, connecting, error, connect, switchWallet, disconnect, getContract]
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

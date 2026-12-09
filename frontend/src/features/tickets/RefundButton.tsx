@@ -7,11 +7,12 @@ import { useRefunds } from './useRefunds';
 interface RefundButtonProps {
   ticketId: number;
   status: TicketStatus;
+  contractAddress?: string | null;
 }
 
-const RefundButton: React.FC<RefundButtonProps> = ({ ticketId, status }) => {
-  const { state } = useContractState();
-  const { busy, notice, clearNotice, claimRefund, cancelTicket } = useRefunds(() =>
+const RefundButton: React.FC<RefundButtonProps> = ({ ticketId, status, contractAddress }) => {
+  const { state } = useContractState(contractAddress);
+  const { busy, notice, clearNotice, claimRefund, cancelTicket } = useRefunds(contractAddress, () =>
     setTimeout(() => window.location.reload(), 1500)
   );
   const [confirmOpen, setConfirmOpen] = useState(false);

@@ -28,7 +28,7 @@ import { useWallet } from '../wallet/WalletProvider';
 
 interface TicketCardProps {
   ticket: Ticket;
-  onTransfer: (ticketId: number) => void;
+  onTransfer: (ticketId: number, contractAddress?: string | null) => void;
   onChanged?: () => void;
 }
 
@@ -111,10 +111,10 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticket, onTransfer, onChanged }
           </Button>
           {active && isConnected && (
             <>
-              <Button size="small" variant="outlined" startIcon={<SwapHorizIcon />} onClick={() => onTransfer(ticket.id)}>
+              <Button size="small" variant="outlined" startIcon={<SwapHorizIcon />} onClick={() => onTransfer(ticket.id, ticket.contractAddress)}>
                 Transfer
               </Button>
-              <RefundButton ticketId={ticket.id} status={ticket.status} />
+              <RefundButton ticketId={ticket.id} status={ticket.status} contractAddress={ticket.contractAddress} />
             </>
           )}
           {active && !isConnected && (
