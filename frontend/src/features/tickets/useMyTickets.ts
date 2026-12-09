@@ -15,6 +15,7 @@ interface TicketDetail {
   status?: string | null;
   purchaseTx?: string | null;
   contractAddress?: string | null;
+  refundPending?: boolean;
 }
 
 
@@ -63,6 +64,7 @@ export function useMyTickets() {
             seatLabel: d.seatLabel ?? undefined,
             purchaseTx: d.purchaseTx ?? undefined,
             contractAddress: d.contractAddress ?? undefined,
+            refundPending: !!d.refundPending,
           });
         }
       }

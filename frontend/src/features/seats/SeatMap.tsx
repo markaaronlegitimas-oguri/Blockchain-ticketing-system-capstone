@@ -21,18 +21,22 @@ interface TierMap {
   seats: Seat[];
 }
 
+// Three colours only: green = available, red = occupied, grey = checked in.
+const AVAILABLE_COLOR = '#2e7d32';
+const OCCUPIED_COLOR = '#d32f2f';
+const CHECKED_IN_COLOR = '#757575';
 const TAKEN_COLORS: Record<Exclude<SeatStatus, 'available'>, string> = {
-  reserved: '#ff9800',
-  sold: '#3949ab',
-  used: '#616161',
-  cancelled: '#e53935',
-  refunded: '#ef5350',
+  reserved: OCCUPIED_COLOR,
+  sold: OCCUPIED_COLOR,
+  used: CHECKED_IN_COLOR,
+  cancelled: OCCUPIED_COLOR,
+  refunded: OCCUPIED_COLOR,
 };
 
 const LABELS: Record<SeatStatus, string> = {
   available: 'Available',
-  reserved: 'Reserved (being paid)',
-  sold: 'Sold',
+  reserved: 'Occupied (being paid)',
+  sold: 'Occupied',
   used: 'Checked in',
   cancelled: 'Cancelled',
   refunded: 'Refunded',
@@ -64,12 +68,11 @@ interface SeatMapProps {
 
 const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSeat }) => {
   const theme = useTheme();
-  const { accessToken, isAuthenticated, user } = useAuth();
+  const { accessToken, isAuthenticated } = useAuth();
   const [tiers, setTiers] = useState<TierMap[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedTier, setSelectedTier] = useState<number>(2);
 
-  const isPrivilegedViewer = user?.role === 'organizer' || user?.role === 'admin' || user?.role === 'staff';
   const load = useCallback(async () => {
     if (!accessToken) return;
     try {
@@ -93,7 +96,8 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
   if (!tiers) return <Skeleton variant="rounded" height={320} />;
 
   const normalizeStatus = (status: SeatStatus): SeatStatus => {
-    if (!isPrivilegedViewer && (status === 'cancelled' || status === 'refunded')) {
+    // A cancelled or refunded seat can be bought again, so it shows as available for everyone.
+    if (status === 'cancelled' || status === 'refunded') {
       return 'available';
     }
     return status;
@@ -104,11 +108,11 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
   const premium = getTier(1);
   const general = getTier(0);
 
-  const renderSeatButton = (s: Seat, slotId: string, tierNum: number, tierName: string, tierAccent: string) => {
+  const renderSeatButton = (s: Seat, slotId: string, tierNum: number, tierName: string, _tierAccent: string) => {
     const status = normalizeStatus(s.status);
     const isAvailable = status === 'available';
-    const bg = isAvailable ? tierAccent : TAKEN_COLORS[status];
-    const textColor = isAvailable && tierAccent === '#ffb300' ? '#111' : '#fff';
+    const bg = isAvailable ? AVAILABLE_COLOR : TAKEN_COLORS[status];
+    const textColor = '#fff';
     const prefix = ['GEN', 'PRE', 'VIP'][tierNum] ?? 'SEAT';
     const seatLabel = `${prefix}-${String(s.seat).padStart(2, '0')}`;
 
@@ -333,18 +337,9 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
       </Box>
 
       <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', justifyContent: 'center', pt: 1.5, borderTop: 1, borderColor: 'divider' }}>
-        <Chip size="small" label="VIP (Available)" sx={{ bgcolor: '#ffb300', color: '#111', fontWeight: 700, fontSize: '0.7rem' }} />
-        <Chip size="small" label="Premium (Available)" sx={{ bgcolor: '#ab47bc', color: '#fff', fontWeight: 700, fontSize: '0.7rem' }} />
-        <Chip size="small" label="General (Available)" sx={{ bgcolor: '#26c6da', color: '#fff', fontWeight: 700, fontSize: '0.7rem' }} />
-        <Chip size="small" label="Reserved" sx={{ bgcolor: TAKEN_COLORS.reserved, color: '#fff', fontSize: '0.7rem' }} />
-        <Chip size="small" label="Sold" sx={{ bgcolor: TAKEN_COLORS.sold, color: '#fff', fontSize: '0.7rem' }} />
-        <Chip size="small" label="Checked in" sx={{ bgcolor: TAKEN_COLORS.used, color: '#fff', fontSize: '0.7rem' }} />
-        {isPrivilegedViewer && (
-          <>
-            <Chip size="small" label="Cancelled" sx={{ bgcolor: TAKEN_COLORS.cancelled, color: '#fff', fontSize: '0.7rem' }} />
-            <Chip size="small" label="Refunded" sx={{ bgcolor: TAKEN_COLORS.refunded, color: '#fff', fontSize: '0.7rem' }} />
-          </>
-        )}
+        <Chip size="small" label="Available" sx={{ bgcolor: AVAILABLE_COLOR, color: '#fff', fontWeight: 700, fontSize: '0.7rem' }} />
+        <Chip size="small" label="Occupied" sx={{ bgcolor: OCCUPIED_COLOR, color: '#fff', fontWeight: 700, fontSize: '0.7rem' }} />
+        <Chip size="small" label="Checked in" sx={{ bgcolor: CHECKED_IN_COLOR, color: '#fff', fontWeight: 700, fontSize: '0.7rem' }} />
       </Box>
     </Paper>
   );

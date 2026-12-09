@@ -26,7 +26,7 @@ async function saveTicketRow(row) {
   if (ex && isVoidedStatus(ex.status)) {
     await supabase.from('bookings').delete().eq('ticket_id', ex.id);
     return await supabase.from('tickets')
-      .update({ ...row, checked_in_at: null })
+      .update({ ...row, checked_in_at: null, refund_method: null })
       .eq('id', ex.id).in('status', ['cancelled', 'refunded'])
       .select().single();
   }
@@ -460,6 +460,7 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
         tier,
         status,
         purchase_tx,
+        refund_method,
         sessions ( session_name, starts_at, events ( name, contract_address ) )
       `)
       .eq('owner_id', userId)
@@ -481,6 +482,7 @@ router.get('/my-tickets', requireAuth, async (req, res) => {
       tier: row.tier ?? null,
       status: row.status ?? 'sold',
       purchaseTx: row.purchase_tx ?? null,
+      refundPending: row.status === 'refunded' && row.refund_method === 'ewallet_pending',
       contractAddress: row.sessions?.events?.contract_address ?? null,
     }));
 
@@ -722,7 +724,7 @@ router.post('/fiat-cancel', requireAuth, fiatLimiter, async (req, res) => {
 
     const { data: updated, error: updErr } = await supabase
       .from('tickets')
-      .update({ status: 'refunded' })
+      .update({ status: 'refunded', refund_method: 'ewallet_pending' })
       .eq('id', ticket.id)
       .eq('status', 'sold')
       .select()
@@ -735,12 +737,12 @@ router.post('/fiat-cancel', requireAuth, fiatLimiter, async (req, res) => {
 
     notify(req.user.id, {
       type: 'refund',
-      title: 'Ticket cancelled · Refunded (PHP sandbox, simulated)',
-      message: `Ticket #${ticket.onchain_ticket_id} for ${ticket.sessions?.events?.name ?? 'the event'} was cancelled and marked Refunded (PHP sandbox, simulated).`,
+      title: 'Ticket cancelled · Pending refund (PHP sandbox, simulated)',
+      message: `Ticket #${ticket.onchain_ticket_id} for ${ticket.sessions?.events?.name ?? 'the event'} was cancelled. Your e-wallet refund is pending (PHP sandbox, simulated, no real money moves).`,
     });
 
     return res.json({
-      message: 'Ticket cancelled · Refunded (PHP sandbox, simulated).',
+      message: 'Ticket cancelled · Refund pending (PHP sandbox, simulated).',
       refundTxHash,
     });
   } catch (err) {

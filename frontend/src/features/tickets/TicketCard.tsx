@@ -48,12 +48,16 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticket, onTransfer, onChanged }
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
-  const status = STATUS[ticket.status] ?? { label: 'Unknown', color: 'default' as const, band: 'grey.500' };
+  const baseStatus = STATUS[ticket.status] ?? { label: 'Unknown', color: 'default' as const, band: 'grey.500' };
+  const status =
+    ticket.status === TicketStatus.Refunded && ticket.refundPending
+      ? { ...baseStatus, label: 'Refund Pending' }
+      : baseStatus;
   const active = ticket.status === TicketStatus.Sold;
 
   const handleFiatCancel = async () => {
     if (!accessToken) return;
-    if (!window.confirm('Cancel this e-wallet ticket? Status will be marked Refunded (PHP sandbox, simulated).')) {
+    if (!window.confirm('Cancel this e-wallet ticket? Status will be marked Refund Pending (PHP sandbox, simulated).')) {
       return;
     }
     setCancelBusy(true);

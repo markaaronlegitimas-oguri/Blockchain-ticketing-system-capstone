@@ -30,5 +30,7 @@ export interface Ticket {
   dbId?: string;
   purchaseTx?: string;
   contractAddress?: string;
+  /** True when the ticket was cancelled with an e-wallet and its refund is still pending (sandbox). */
+  refundPending?: boolean;
 
 }
