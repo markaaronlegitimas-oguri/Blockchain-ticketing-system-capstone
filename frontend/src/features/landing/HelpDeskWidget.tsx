@@ -55,7 +55,7 @@ function getAutoReply(input: string): string {
 
   // Cancel / Refund
   if (q.includes('refund') || q.includes('cancel')) {
-    return 'You can cancel an unused ticket in "My tickets" before the event ends. The smart contract escrow will automatically return your test ETH.';
+    return 'You can cancel an unused ticket in "My tickets" before the event ends. For MetaMask payments, the smart contract escrow returns your test ETH. E-wallet refunds are simulated.';
   }
 
   // Account / Login / Roles
@@ -65,7 +65,7 @@ function getAutoReply(input: string): string {
 
   // About the system / Blockchain / Capstone
   if (q.includes('blockchain') || q.includes('smart contract') || q.includes('system') || q.includes('capstone') || q.includes('who made') || q.includes('about')) {
-    return 'Progressive Music Philippines uses Ethereum Sepolia smart contracts to issue tamper-proof concert tickets with one-time QR verification and automated escrow refunds.';
+    return 'Progressive Music Philippines uses Ethereum Sepolia smart contracts to issue tamper-proof concert tickets with single-use QR verification and escrow refunds for MetaMask payments.';
   }
 
   // Server cold start

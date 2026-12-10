@@ -1,6 +1,6 @@
 import { network } from "hardhat";
 
-// Deploys one event contract and issues its 100 tickets (General 0-49, Premium 50-79, VIP 80-99).
+// Deploys one event contract and issues its 500 tickets (General 300, Premium 150, VIP 50), in batches.
 // Usage (from the contracts folder):
 //   EVENT_NAME="PMP Live: Manila Night" EVENT_END="2027-02-01T00:00:00+08:00" \
 //   npx hardhat run scripts/deploy-event.ts --network sepolia
@@ -13,9 +13,9 @@ async function main() {
 
   const { ethers } = await network.connect();
   const tiers = [
-    { name: "General", price: "0.01", count: 50 },
-    { name: "Premium", price: "0.02", count: 30 },
-    { name: "VIP", price: "0.03", count: 20 },
+    { name: "General", price: "0.01", count: 300 },
+    { name: "Premium", price: "0.02", count: 150 },
+    { name: "VIP", price: "0.03", count: 50 },
   ];
   const maxTickets = tiers.reduce((sum, t) => sum + t.count, 0);
 
@@ -32,7 +32,7 @@ async function main() {
   for (let tier = 0; tier < tiers.length; tier++) {
     let left = tiers[tier].count;
     while (left > 0) {
-      const batch = Math.min(25, left);
+      const batch = Math.min(50, left);
       await (await c.issueTickets(tier, batch)).wait();
       left -= batch;
       console.log(`   issued ${batch} ${tiers[tier].name} tickets`);

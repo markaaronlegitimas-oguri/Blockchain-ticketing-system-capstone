@@ -12,6 +12,11 @@ const provider = new ethers.JsonRpcProvider(process.env.SEPOLIA_RPC_URL);
 const chain = new ethers.Contract(process.env.CONTRACT_ADDRESS, contractArtifact.abi, provider);
 const STATUS_NAMES = ['available', 'sold', 'used', 'cancelled', 'refunded'];
 const { withKeyLock } = require('../relayerQueue');
+const { getOrLoad } = require('../seatMapCache');
+
+// How many tickets one account may hold per event (anti-scalping). 0 turns the limit off.
+const MAX_TICKETS_PER_ACCOUNT = Number(process.env.MAX_TICKETS_PER_ACCOUNT ?? 4);
+const LIMIT_EXEMPT_ROLES = ['organizer', 'admin'];
 const router = express.Router();
 
 // GET /api/events/:eventId/sessions
@@ -76,6 +81,31 @@ router.post('/slots/:slotId/book', requireAuth, async (req, res) => {
     // The availability check and the insert run one at a time for the same slot, so two
     // people cannot both book the last seat (works for one running server instance).
     const result = await withKeyLock(`book:${slotId}`, async () => {
+      // Per-account limit for this event: tickets already held + bookings still being paid.
+      if (MAX_TICKETS_PER_ACCOUNT > 0 && !LIMIT_EXEMPT_ROLES.includes(req.user.role)) {
+        const { data: slotInfo } = await supabase
+          .from('slots').select('session_id, sessions(event_id)').eq('id', slotId).single();
+        const eventId = slotInfo?.sessions?.event_id;
+        if (eventId) {
+          const { count: held } = await supabase
+            .from('tickets').select('id', { count: 'exact', head: true })
+            .eq('event_id', eventId).eq('owner_id', userId).in('status', ['sold', 'used']);
+          const { data: evSessions } = await supabase.from('sessions').select('id').eq('event_id', eventId);
+          const sessionIds = (evSessions || []).map((s) => s.id);
+          const { data: evSlots } = sessionIds.length
+            ? await supabase.from('slots').select('id').in('session_id', sessionIds)
+            : { data: [] };
+          const slotIds = (evSlots || []).map((s) => s.id);
+          const { count: pending } = slotIds.length
+            ? await supabase.from('bookings').select('id', { count: 'exact', head: true })
+                .eq('user_id', userId).eq('status', 'pending')
+                .gt('expires_at', new Date().toISOString()).in('slot_id', slotIds)
+            : { count: 0 };
+          if ((held || 0) + (pending || 0) >= MAX_TICKETS_PER_ACCOUNT) {
+            return { limit: true };
+          }
+        }
+      }
       const { data: available, error: availError } = await supabase
         .rpc('slot_available_count', { p_slot_id: slotId });
       if (availError) throw availError;
@@ -90,6 +120,11 @@ router.post('/slots/:slotId/book', requireAuth, async (req, res) => {
       return { booking };
     });
 
+    if (result.limit) {
+      return res.status(409).json({
+        error: `Ticket limit reached: one account can hold at most ${MAX_TICKETS_PER_ACCOUNT} tickets per event.`,
+      });
+    }
     if (result.full) {
       return res.status(409).json({ error: 'This slot is fully booked.' });
     }
@@ -179,7 +214,8 @@ router.get('/sessions/:sessionId/seat-map', requireAuth, async (req, res) => {
   .single();
   const eventAddr = sesRow?.events?.contract_address || process.env.CONTRACT_ADDRESS;
   const eventChain = new ethers.Contract(eventAddr, contractArtifact.abi, provider);
-  const all = await eventChain.getAllTickets();
+  // one blockchain read is shared by everyone who opens the seat map within a few seconds
+  const all = await getOrLoad(eventAddr, () => eventChain.getAllTickets());
 
     const tiers = [];
     for (const slot of slots) {

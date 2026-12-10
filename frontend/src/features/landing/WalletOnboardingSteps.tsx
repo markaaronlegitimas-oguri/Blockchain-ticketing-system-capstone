@@ -10,8 +10,8 @@ const STEPS = [
     body: 'No crypto wallet? Choose GCash, Maya, or QRPh at checkout for instant free test-mode minting. Prefer Web3? Connect your MetaMask wallet on the Ethereum Sepolia test network.',
   },
   {
-    title: '3. Show your one-time QR ticket at entry',
-    body: 'Open My Tickets to view your verified digital pass and dynamic QR code. Each QR works once at the gate scanner—and you can cancel for a refund anytime before the event ends.',
+    title: '3. Show your QR ticket at entry',
+    body: 'Open My Tickets to view your verified digital pass and QR code. Each ticket can be scanned only once at the gate, and you can cancel for a refund anytime before the event ends.',
   },
 ];
 

@@ -5,6 +5,7 @@
 const express = require('express');
 const supabase = require('../supabaseClient');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { fetchAll } = require('../fetchAll');
 
 const router = express.Router();
 
@@ -19,8 +20,8 @@ router.get(
         supabase.from('events').select('id, name, ticket_price, max_tickets'),
         supabase.from('sessions').select('id, event_id, session_name, starts_at'),
         supabase.from('slots').select('id, session_id, slot_name, price, capacity, tier'),
-        supabase.from('tickets').select('id, event_id, session_id, tier, status'),
-        supabase.from('bookings').select('id, slot_id, status, expires_at, ticket_id'),
+        fetchAll(() => supabase.from('tickets').select('id, event_id, session_id, tier, status').order('id')),
+        fetchAll(() => supabase.from('bookings').select('id, slot_id, status, expires_at, ticket_id').order('id')),
       ]);
 
       for (const r of [events, sessions, slots, tickets, bookings]) {

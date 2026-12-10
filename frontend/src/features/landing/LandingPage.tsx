@@ -19,7 +19,7 @@ const FEATURES = [
   },
   {
     title: 'Flexible & safe payment',
-    text: 'Pay easily via GCash, Maya, QRPh, or MetaMask—secured by Ethereum Sepolia smart contract escrow.',
+    text: 'Pay via GCash, Maya, QRPh (simulated in this prototype) or MetaMask. MetaMask payments are held in the Ethereum Sepolia smart contract escrow.',
     icon: <VerifiedUserIcon />,
     color: '#00e676',
   },
@@ -31,7 +31,7 @@ const FEATURES = [
   },
   {
     title: 'Cancel and refund',
-    text: 'Cancel a ticket before the event ends and get your refund from the escrow.',
+    text: 'Cancel a ticket before the event ends. MetaMask payments are refunded from the contract escrow; e-wallet refunds are simulated.',
     icon: <CurrencyExchangeIcon />,
     color: '#40c4ff',
   },
@@ -108,7 +108,7 @@ export default function LandingPage() {
             </Typography>
 
             <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 560, lineHeight: 1.6 }}>
-              Buy, view, and validate concert tickets with tamper-proof blockchain ownership. Say goodbye to screenshot scams and duplicate QR entries.
+              Buy, view, and validate concert tickets with tamper-proof blockchain ownership. Each ticket can be scanned only once at the gate.
             </Typography>
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ width: { xs: '100%', sm: 'auto' }, pt: 1 }}>
@@ -180,7 +180,7 @@ export default function LandingPage() {
                       GATE ENTRY
                     </Typography>
                     <Typography variant="caption" fontWeight={600}>
-                      One-Time Dynamic QR
+                      Single-Use QR
                     </Typography>
                   </Box>
                   <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: '#fff', color: '#0f1021', display: 'flex' }}>
@@ -289,18 +289,18 @@ export default function LandingPage() {
             },
             {
               step: 'STEP 02',
-              title: 'Escrow-Protected Checkout',
-              desc: 'Pay via GCash, Maya, QRPh, or MetaMask. Funds are held safely in Sepolia smart contract escrow.',
+              title: 'Flexible Checkout',
+              desc: 'Pay via GCash, Maya, QRPh (simulated in this prototype) or MetaMask. MetaMask payments are held in Sepolia smart contract escrow.',
             },
             {
               step: 'STEP 03',
-              title: 'Account-Bound Dynamic QR',
-              desc: 'Your verified pass appears in My Tickets with a unique one-time QR code tied to your account.',
+              title: 'Account-Bound QR',
+              desc: 'Your verified pass appears in My Tickets with a unique QR code tied to your account. It works for one entry.',
             },
             {
               step: 'STEP 04',
               title: 'Single-Scan Gate Entry',
-              desc: 'Staff scan your QR once at the gate; duplicate screenshots are automatically rejected.',
+              desc: 'Staff scan your QR at the gate. Each ticket can be scanned only once, and any copy scanned afterwards is rejected.',
             },
           ].map((item) => (
             <Card key={item.step} variant="outlined" sx={{ borderRadius: 3 }}>
@@ -352,10 +352,10 @@ export default function LandingPage() {
               • <strong>Tamper-Proof Ownership vs. Fake Tickets:</strong> Every pass is backed by an Ethereum Sepolia smart contract, preventing duplicated or counterfeit tickets.
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              • <strong>Single-Use Gate QR vs. Screenshot Scams:</strong> QR codes are bound to your account and automatically invalidated after one gate scan.
+              • <strong>Single-Use Gate QR:</strong> Each ticket QR is bound to your account and is rejected after its first gate scan.
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              • <strong>Smart Contract Escrow vs. Delayed Refunds:</strong> Ticket funds are locked in escrow until the event concludes, enabling automated, rule-based refunds if cancelled.
+              • <strong>Smart Contract Escrow vs. Delayed Refunds:</strong> MetaMask payments are held in the smart contract until the event concludes, enabling rule-based refunds if cancelled. GCash, Maya and QRPh payments are simulated in this prototype.
             </Typography>
             <Typography variant="body2" color="text.secondary">
               • <strong>Mainstream E-Wallets + Web3 Freedom:</strong> Pay effortlessly via GCash, Maya, or QRPh with zero crypto setup, or connect MetaMask for full on-chain self-custody.

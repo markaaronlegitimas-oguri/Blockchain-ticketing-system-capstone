@@ -13,6 +13,7 @@ const dashboardRoutes = require('./routes/dashboard');
 const reportRoutes = require('./routes/reports');
 const notificationRoutes = require('./routes/notifications');
 const { notify } = require('./notify');
+const { clearSeatMapCache } = require('./seatMapCache');
 const { startReminderJob } = require('./reminders');
 const { requireAuth, requireRole } = require('./middleware/auth');
 
@@ -21,6 +22,13 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
+
+// Any request that changes data (purchase, cancel, transfer, check-in) clears the seat-map cache,
+// so the next seat map shows the new situation right away.
+app.use((req, res, next) => {
+  if (req.method !== 'GET') res.on('finish', clearSeatMapCache);
+  next();
+});
 app.use('/api/auth', authRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/dashboard', dashboardRoutes);
@@ -100,7 +108,7 @@ app.post('/api/tickets/check-in', requireAuth, requireRole('staff', 'admin'), as
 
     // Block entry if the event was cancelled
     const { data: evRow } = await supabase
-      .from('events').select('cancelled_at, contract_address').eq('id', ticket.event_id).maybeSingle();
+      .from('events').select('name, cancelled_at, contract_address').eq('id', ticket.event_id).maybeSingle();
     if (evRow?.cancelled_at) {
       return res.status(409).json({ error: 'This event was cancelled. Entry is not allowed.' });
     }
@@ -142,7 +150,19 @@ app.post('/api/tickets/check-in', requireAuth, requireRole('staff', 'admin'), as
       .then(() => console.log(`Ticket ${updated.onchain_ticket_id} marked Used on-chain`))
       .catch((err) => console.error('On-chain validateTicket failed:', err.reason || err.message));
 
-    res.json({ message: 'Ticket checked in successfully!', ticket: updated });
+    // Show staff who the ticket belongs to, so they can match the person at the gate.
+    const { data: holderRow } = await supabase
+      .from('users').select('full_name').eq('id', ticket.owner_id).maybeSingle();
+
+    res.json({
+      message: 'Ticket checked in successfully!',
+      ticket: updated,
+      holder: {
+        name: holderRow?.full_name ?? null,
+        seatLabel: ticket.seat_label ?? null,
+        eventName: evRow?.name ?? null,
+      },
+    });
   } catch (error) {
     console.error('[POST /tickets/check-in]', error.message);
     res.status(500).json({ error: error.message });

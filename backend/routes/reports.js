@@ -8,6 +8,7 @@
 
 const express = require('express');
 const supabase = require('../supabaseClient');
+const { fetchAll } = require('../fetchAll');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
@@ -55,9 +56,9 @@ async function loadData() {
     supabase.from('events').select('id, name, ticket_price'),
     supabase.from('sessions').select('id, event_id, session_name, starts_at'),
     supabase.from('slots').select('id, session_id, slot_name, capacity, price, tier'),
-    supabase.from('tickets').select('id, onchain_ticket_id, event_id, session_id, owner_id, status, checked_in_at'),
-    supabase.from('bookings').select('id, slot_id, ticket_id, status'),
-    supabase.from('users').select('id, full_name, email, wallet_address'),
+    fetchAll(() => supabase.from('tickets').select('id, onchain_ticket_id, event_id, session_id, owner_id, status, checked_in_at').order('id')),
+    fetchAll(() => supabase.from('bookings').select('id, slot_id, ticket_id, status').order('id')),
+    fetchAll(() => supabase.from('users').select('id, full_name, email, wallet_address').order('id')),
   ]);
   for (const r of [events, sessions, slots, tickets, bookings, users]) {
     if (r.error) throw r.error;

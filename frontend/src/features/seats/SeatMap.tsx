@@ -108,7 +108,9 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
   const premium = getTier(1);
   const general = getTier(0);
 
-  const renderSeatButton = (s: Seat, slotId: string, tierNum: number, tierName: string, _tierAccent: string) => {
+  // Large tiers (hundreds of seats) use smaller seat buttons and more columns.
+  const wingCols = (n: number, min: number) => Math.min(8, Math.max(min, Math.ceil(n / 10)));
+  const renderSeatButton = (s: Seat, slotId: string, tierNum: number, tierName: string, _tierAccent: string, dense = false) => {
     const status = normalizeStatus(s.status);
     const isAvailable = status === 'available';
     const bg = isAvailable ? AVAILABLE_COLOR : TAKEN_COLORS[status];
@@ -130,13 +132,13 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
           sx={{
             bgcolor: bg,
             color: textColor,
-            fontSize: 10,
+            fontSize: dense ? 8 : 10,
             fontWeight: 700,
             textAlign: 'center',
             borderRadius: 0.75,
             py: 0.45,
             px: 0.25,
-            minWidth: 26,
+            minWidth: dense ? 18 : 26,
             cursor: isAvailable && onSelectSeat ? 'pointer' : 'default',
             opacity: isAvailable ? 1 : 0.72,
             boxShadow: isAvailable ? `0 1px 4px ${alpha('#000', 0.35)}` : 'none',
@@ -282,14 +284,14 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
                   </Typography>
                 </Stack>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 1.5, alignItems: 'start' }}>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(6deg)' }}>
-                    {wings.left.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc'))}
+                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.left.length, 5)}, 1fr)`, gap: 0.4, transform: 'rotate(6deg)' }}>
+                    {wings.left.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc', premium.seats.length > 100))}
                   </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, mt: 1 }}>
-                    {wings.center.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc'))}
+                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.center.length, 5)}, 1fr)`, gap: 0.4, mt: 1 }}>
+                    {wings.center.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc', premium.seats.length > 100))}
                   </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(-6deg)' }}>
-                    {wings.right.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc'))}
+                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.right.length, 5)}, 1fr)`, gap: 0.4, transform: 'rotate(-6deg)' }}>
+                    {wings.right.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc', premium.seats.length > 100))}
                   </Box>
                 </Box>
               </Box>
@@ -320,14 +322,14 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
                   </Typography>
                 </Stack>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr 1fr', gap: 1.5, alignItems: 'start' }}>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(8deg)' }}>
-                    {wings.left.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da'))}
+                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.left.length, 5)}, 1fr)`, gap: 0.4, transform: 'rotate(8deg)' }}>
+                    {wings.left.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da', general.seats.length > 100))}
                   </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 0.4, mt: 1.5 }}>
-                    {wings.center.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da'))}
+                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.center.length, 6)}, 1fr)`, gap: 0.4, mt: 1.5 }}>
+                    {wings.center.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da', general.seats.length > 100))}
                   </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.4, transform: 'rotate(-8deg)' }}>
-                    {wings.right.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da'))}
+                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.right.length, 5)}, 1fr)`, gap: 0.4, transform: 'rotate(-8deg)' }}>
+                    {wings.right.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da', general.seats.length > 100))}
                   </Box>
                 </Box>
               </Box>

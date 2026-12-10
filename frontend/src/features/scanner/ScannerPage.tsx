@@ -39,7 +39,11 @@ const ScannerPage: React.FC = () => {
 
         if (res.ok) {
           const num = body.ticket?.onchain_ticket_id;
-          setResult({ kind: 'success', message: `ENTRY APPROVED — Ticket #${num ?? ''} checked in.` });
+          const who = [body.holder?.name, body.holder?.seatLabel, body.holder?.eventName].filter(Boolean).join(' · ');
+          setResult({
+            kind: 'success',
+            message: `ENTRY APPROVED — Ticket #${num ?? ''} checked in.${who ? ` ${who}` : ''}`,
+          });
         } else if (res.status === 401) {
           setResult({ kind: 'error', message: 'Your session expired. Please log out and log in again.' });
         } else if (res.status === 403) {
