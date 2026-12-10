@@ -33,6 +33,11 @@ function getAutoReply(input: string): string {
     return 'To create a MetaMask wallet: 1) Install the MetaMask extension or mobile app from metamask.io. 2) Click "Create a new wallet", set a password, and save your 12-word Secret Recovery Phrase.';
   }
 
+  // Cancel / Refund
+  if (q.includes('refund') || q.includes('cancel')) {
+    return 'You can cancel an unused ticket in "My tickets" before the event ends. For MetaMask payments, the smart contract escrow returns your test ETH. E-wallet refunds are simulated.';
+  }
+
   // Sepolia / Network
   if (q.includes('sepolia') || q.includes('network') || q.includes('testnet') || q.includes('chain')) {
     return 'To switch to Sepolia: Open MetaMask, click the network selector at the top-left, enable "Show test networks", and choose "Sepolia".';
@@ -51,11 +56,6 @@ function getAutoReply(input: string): string {
   // QR Code / Gate scanning
   if (q.includes('qr') || q.includes('scan') || q.includes('gate') || q.includes('entry') || q.includes('validate')) {
     return 'After purchase, open "My tickets" to view your unique QR code. Present it at the venue entrance—each QR code works only once to prevent duplicate entries.';
-  }
-
-  // Cancel / Refund
-  if (q.includes('refund') || q.includes('cancel')) {
-    return 'You can cancel an unused ticket in "My tickets" before the event ends. For MetaMask payments, the smart contract escrow returns your test ETH. E-wallet refunds are simulated.';
   }
 
   // Account / Login / Roles
