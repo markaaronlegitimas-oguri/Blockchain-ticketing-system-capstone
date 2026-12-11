@@ -104,13 +104,8 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
   };
 
   const getTier = (tierNum: number) => tiers.find((t) => t.tier === tierNum);
-  const vip = getTier(2);
-  const premium = getTier(1);
-  const general = getTier(0);
 
-  // Large tiers (hundreds of seats) use smaller seat buttons and more columns.
-  const wingCols = (n: number, min: number) => Math.min(8, Math.max(min, Math.ceil(n / 10)));
-  const renderSeatButton = (s: Seat, slotId: string, tierNum: number, tierName: string, _tierAccent: string, dense = false) => {
+  const renderSeatButton = (s: Seat, slotId: string, tierNum: number, tierName: string, dense = false) => {
     const status = normalizeStatus(s.status);
     const isAvailable = status === 'available';
     const bg = isAvailable ? AVAILABLE_COLOR : TAKEN_COLORS[status];
@@ -132,13 +127,15 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
           sx={{
             bgcolor: bg,
             color: textColor,
-            fontSize: dense ? 8 : 10,
+            fontSize: dense ? 9 : 10,
             fontWeight: 700,
-            textAlign: 'center',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             borderRadius: 0.75,
-            py: 0.45,
-            px: 0.25,
-            minWidth: dense ? 18 : 26,
+            width: dense ? 22 : 26,
+            height: dense ? 22 : 26,
+            flexShrink: 0,
             cursor: isAvailable && onSelectSeat ? 'pointer' : 'default',
             opacity: isAvailable ? 1 : 0.72,
             boxShadow: isAvailable ? `0 1px 4px ${alpha('#000', 0.35)}` : 'none',
@@ -151,13 +148,76 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
       </Tooltip>
     );
   };
-  const splitWings = (seats: Seat[]) => {
-    const third = Math.ceil(seats.length / 3);
-    return {
-      left: seats.slice(0, third),
-      center: seats.slice(third, third * 2),
-      right: seats.slice(third * 2),
-    };
+  const TIER_UI: Record<number, { title: string; accent: string; titleColor: string }> = {
+    2: { title: 'VIP PIT', accent: '#ffb300', titleColor: '#ffb300' },
+    1: { title: 'PREMIUM LOWER BOWL', accent: '#ab47bc', titleColor: '#ce93d8' },
+    0: { title: 'GENERAL ADMISSION UPPER RING', accent: '#26c6da', titleColor: '#4dd0e1' },
+  };
+  const rowLabel = (index: number) => {
+    let label = '';
+    let n = index;
+    do {
+      label = String.fromCharCode(65 + (n % 26)) + label;
+      n = Math.floor(n / 26) - 1;
+    } while (n >= 0);
+    return label;
+  };
+
+  // One tier drawn as labelled rows (A, B, C ...), each row split into left | centre | right blocks.
+  const renderTier = (tierNum: number) => {
+    const t = getTier(tierNum);
+    if (!t) return null;
+    const ui = TIER_UI[tierNum];
+    const n = t.seats.length;
+    const perRow = n <= 60 ? 10 : n <= 160 ? 15 : 20;
+    const side = Math.round(perRow * 0.3);
+    const dense = n > 100;
+    const cell = (dense ? 22 : 26) + 4; // seat width + gap
+    const rows: Seat[][] = [];
+    for (let i = 0; i < n; i += perRow) rows.push(t.seats.slice(i, i + perRow));
+    const block = (seats: Seat[], width: number) => (
+      <Box sx={{ display: 'flex', gap: '4px', width: width * cell, justifyContent: 'flex-start' }}>
+        {seats.map((s) => renderSeatButton(s, t.slotId, tierNum, t.name, dense))}
+      </Box>
+    );
+    return (
+      <Box
+        key={tierNum}
+        onClick={() => setSelectedTier(tierNum)}
+        sx={{
+          width: '100%',
+          p: { xs: 1, sm: 2 },
+          borderRadius: 3,
+          cursor: 'pointer',
+          border: 2,
+          borderColor: selectedTier === tierNum ? ui.accent : alpha(ui.accent, 0.45),
+          bgcolor: alpha(ui.accent, 0.08),
+        }}
+      >
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
+          <Typography variant="caption" fontWeight={800} sx={{ color: ui.titleColor }}>
+            {ui.title} · {t.price} ETH
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {t.seats.filter((s) => normalizeStatus(s.status) === 'available').length}/{t.capacity} left
+          </Typography>
+        </Stack>
+        <Box sx={{ overflowX: 'auto', pb: 0.5 }}>
+          <Box sx={{ width: 'max-content', mx: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {rows.map((row, i) => (
+              <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ width: 22, textAlign: 'right', fontWeight: 700 }}>
+                  {rowLabel(i)}
+                </Typography>
+                {block(row.slice(0, side), side)}
+                {block(row.slice(side, perRow - side), perRow - 2 * side)}
+                {block(row.slice(perRow - side), side)}
+              </Box>
+            ))}
+          </Box>
+        </Box>
+      </Box>
+    );
   };
 
   const activeMeta = TIER_META[selectedTier] ?? TIER_META[2];
@@ -197,7 +257,7 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
       </Box>
 
       <Box sx={{ overflowX: 'auto', pb: 1 }}>
-        <Box sx={{ minWidth: 520, maxWidth: 760, mx: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.75 }}>
+        <Box sx={{ width: '100%', maxWidth: 820, mx: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.75 }}>
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
             <Box
               sx={{
@@ -233,108 +293,7 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
             </Box>
           </Box>
 
-          {vip && (
-            <Box
-              onClick={() => setSelectedTier(2)}
-              sx={{
-                width: '62%',
-                p: 1.5,
-                borderRadius: 3,
-                cursor: 'pointer',
-                border: 2,
-                borderColor: selectedTier === 2 ? '#ffb300' : alpha('#ffb300', 0.45),
-                bgcolor: alpha('#ffb300', 0.08),
-              }}
-            >
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                <Typography variant="caption" fontWeight={800} sx={{ color: '#ffb300' }}>
-                  VIP PIT · {vip.price} ETH
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {vip.seats.filter((s) => normalizeStatus(s.status) === 'available').length}/{vip.capacity} left
-                </Typography>
-              </Stack>
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 0.5 }}>
-                {vip.seats.map((s) => renderSeatButton(s, vip.slotId, 2, vip.name, '#ffb300'))}
-              </Box>
-            </Box>
-          )}
-
-          {premium && (() => {
-            const wings = splitWings(premium.seats);
-            return (
-              <Box
-                onClick={() => setSelectedTier(1)}
-                sx={{
-                  width: '82%',
-                  p: 1.5,
-                  borderRadius: '16px 16px 36px 36px',
-                  cursor: 'pointer',
-                  border: 2,
-                  borderColor: selectedTier === 1 ? '#ab47bc' : alpha('#ab47bc', 0.45),
-                  bgcolor: alpha('#ab47bc', 0.08),
-                }}
-              >
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                  <Typography variant="caption" fontWeight={800} sx={{ color: '#ce93d8' }}>
-                    PREMIUM LOWER BOWL · {premium.price} ETH
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {premium.seats.filter((s) => normalizeStatus(s.status) === 'available').length}/{premium.capacity} left
-                  </Typography>
-                </Stack>
-                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 1.5, alignItems: 'start' }}>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.left.length, 5)}, 1fr)`, gap: 0.4, transform: 'rotate(6deg)' }}>
-                    {wings.left.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc', premium.seats.length > 100))}
-                  </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.center.length, 5)}, 1fr)`, gap: 0.4, mt: 1 }}>
-                    {wings.center.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc', premium.seats.length > 100))}
-                  </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.right.length, 5)}, 1fr)`, gap: 0.4, transform: 'rotate(-6deg)' }}>
-                    {wings.right.map((s) => renderSeatButton(s, premium.slotId, 1, premium.name, '#ab47bc', premium.seats.length > 100))}
-                  </Box>
-                </Box>
-              </Box>
-            );
-          })()}
-
-          {general && (() => {
-            const wings = splitWings(general.seats);
-            return (
-              <Box
-                onClick={() => setSelectedTier(0)}
-                sx={{
-                  width: '100%',
-                  p: 1.5,
-                  borderRadius: '20px 20px 56px 56px',
-                  cursor: 'pointer',
-                  border: 2,
-                  borderColor: selectedTier === 0 ? '#26c6da' : alpha('#26c6da', 0.45),
-                  bgcolor: alpha('#26c6da', 0.08),
-                }}
-              >
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                  <Typography variant="caption" fontWeight={800} sx={{ color: '#4dd0e1' }}>
-                    GENERAL ADMISSION UPPER RING · {general.price} ETH
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {general.seats.filter((s) => normalizeStatus(s.status) === 'available').length}/{general.capacity} left
-                  </Typography>
-                </Stack>
-                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr 1fr', gap: 1.5, alignItems: 'start' }}>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.left.length, 5)}, 1fr)`, gap: 0.4, transform: 'rotate(8deg)' }}>
-                    {wings.left.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da', general.seats.length > 100))}
-                  </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.center.length, 6)}, 1fr)`, gap: 0.4, mt: 1.5 }}>
-                    {wings.center.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da', general.seats.length > 100))}
-                  </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${wingCols(wings.right.length, 5)}, 1fr)`, gap: 0.4, transform: 'rotate(-8deg)' }}>
-                    {wings.right.map((s) => renderSeatButton(s, general.slotId, 0, general.name, '#26c6da', general.seats.length > 100))}
-                  </Box>
-                </Box>
-              </Box>
-            );
-          })()}
+          {[2, 1, 0].map((n) => renderTier(n))}
         </Box>
       </Box>
 
