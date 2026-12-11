@@ -86,6 +86,7 @@ const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => 
   const [selectedTier, setSelectedTier] = useState<Tier | null>(null);
   const [selectedSeat, setSelectedSeat] = useState<{ ticketId: number; label: string } | null>(null);
   const [seatsOpen, setSeatsOpen] = useState(false);
+  const [seatRefresh, setSeatRefresh] = useState(0);
 
   const eventTitle = event.name ?? event.title ?? 'Event';
 
@@ -98,6 +99,8 @@ const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => 
       selectedSeat?.ticketId,
       event.contract_address
     );
+    // reload the seat map right away, so the bought (or just taken) seat shows correctly
+    setSeatRefresh((n) => n + 1);
     if (ok !== false) {
       setSelectedTier(null);
       setSelectedSeat(null);
@@ -179,6 +182,7 @@ const EventCard: React.FC<EventCardProps> = ({ event, buyingTierId, onBuy }) => 
                 <SeatMap
                   sessionId={session.id}
                   autoRefreshMs={15000}
+                  refreshSignal={seatRefresh}
                   onSelectSeat={(slotId, ticketId, seatLabel) => {
                     const matchedTier = session.slots.find((s) => s.id === slotId);
                     if (matchedTier) {

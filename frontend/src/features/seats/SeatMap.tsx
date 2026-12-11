@@ -63,10 +63,12 @@ const TIER_META: Record<number, { accent: string; badge: string; viewNote: strin
 interface SeatMapProps {
   sessionId: string;
   autoRefreshMs?: number;
+  /** Change this number to reload the seat map right away (for example after a purchase). */
+  refreshSignal?: number;
   onSelectSeat?: (slotId: string, ticketId: number, seatLabel: string) => void;
 }
 
-const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSeat }) => {
+const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, refreshSignal, onSelectSeat }) => {
   const theme = useTheme();
   const { accessToken, isAuthenticated } = useAuth();
   const [tiers, setTiers] = useState<TierMap[] | null>(null);
@@ -89,7 +91,7 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
     if (!autoRefreshMs) return;
     const timer = setInterval(load, autoRefreshMs);
     return () => clearInterval(timer);
-  }, [load, autoRefreshMs]);
+  }, [load, autoRefreshMs, refreshSignal]);
 
   if (!isAuthenticated) return <Alert severity="info">Log in to see the seat map.</Alert>;
   if (error) return <Alert severity="error">{error}</Alert>;
