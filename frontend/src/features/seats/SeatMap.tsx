@@ -153,33 +153,16 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
     1: { title: 'PREMIUM LOWER BOWL', accent: '#ab47bc', titleColor: '#ce93d8' },
     0: { title: 'GENERAL ADMISSION UPPER RING', accent: '#26c6da', titleColor: '#4dd0e1' },
   };
-  const rowLabel = (index: number) => {
-    let label = '';
-    let n = index;
-    do {
-      label = String.fromCharCode(65 + (n % 26)) + label;
-      n = Math.floor(n / 26) - 1;
-    } while (n >= 0);
-    return label;
-  };
-
-  // One tier drawn as labelled rows (A, B, C ...), each row split into left | centre | right blocks.
+  // One tier drawn as straight, evenly spaced rows of seats.
   const renderTier = (tierNum: number) => {
     const t = getTier(tierNum);
     if (!t) return null;
     const ui = TIER_UI[tierNum];
     const n = t.seats.length;
     const perRow = n <= 60 ? 10 : n <= 160 ? 15 : 20;
-    const side = Math.round(perRow * 0.3);
     const dense = n > 100;
-    const cell = (dense ? 22 : 26) + 4; // seat width + gap
     const rows: Seat[][] = [];
     for (let i = 0; i < n; i += perRow) rows.push(t.seats.slice(i, i + perRow));
-    const block = (seats: Seat[], width: number) => (
-      <Box sx={{ display: 'flex', gap: '4px', width: width * cell, justifyContent: 'flex-start' }}>
-        {seats.map((s) => renderSeatButton(s, t.slotId, tierNum, t.name, dense))}
-      </Box>
-    );
     return (
       <Box
         key={tierNum}
@@ -205,13 +188,8 @@ const SeatMap: React.FC<SeatMapProps> = ({ sessionId, autoRefreshMs, onSelectSea
         <Box sx={{ overflowX: 'auto', pb: 0.5 }}>
           <Box sx={{ width: 'max-content', mx: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {rows.map((row, i) => (
-              <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ width: 22, textAlign: 'right', fontWeight: 700 }}>
-                  {rowLabel(i)}
-                </Typography>
-                {block(row.slice(0, side), side)}
-                {block(row.slice(side, perRow - side), perRow - 2 * side)}
-                {block(row.slice(perRow - side), side)}
+              <Box key={i} sx={{ display: 'flex', gap: '6px' }}>
+                {row.map((seat) => renderSeatButton(seat, t.slotId, tierNum, t.name, dense))}
               </Box>
             ))}
           </Box>
