@@ -6,6 +6,7 @@ const express = require('express');
 const supabase = require('../supabaseClient');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { fetchAll } = require('../fetchAll');
+const { getOrLoad } = require('../seatMapCache');
 
 const router = express.Router();
 
@@ -16,6 +17,8 @@ router.get(
   requireRole('organizer', 'staff', 'admin'),
   async (req, res) => {
     try {
+      // the summary is kept for 2 seconds (and cleared after every purchase, cancel or check-in)
+      const payload = await getOrLoad('dashboard-summary', async () => {
       const [events, sessions, slots, tickets, bookings] = await Promise.all([
         supabase.from('events').select('id, name, ticket_price, max_tickets'),
         supabase.from('sessions').select('id, event_id, session_name, starts_at'),
@@ -122,7 +125,9 @@ router.get(
         ? Math.round((totals.checkedIn / totals.ticketsSold) * 100)
         : 0;
 
-      res.json({ generatedAt: new Date().toISOString(), totals, events: eventSummaries });
+      return { generatedAt: new Date().toISOString(), totals, events: eventSummaries };
+      }, 2000);
+      res.json(payload);
     } catch (error) {
       console.error('[GET /dashboard/summary]', error.message);
       res.status(500).json({ error: error.message });

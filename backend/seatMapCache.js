@@ -7,10 +7,10 @@
 const TTL_MS = Number(process.env.SEAT_MAP_CACHE_MS || 5000);
 const store = new Map(); // key -> { at, promise }
 
-function getOrLoad(key, loader) {
+function getOrLoad(key, loader, ttlMs = TTL_MS) {
   const k = String(key).toLowerCase();
   const hit = store.get(k);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.promise;
+  if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
   const promise = Promise.resolve().then(loader);
   store.set(k, { at: Date.now(), promise });
   // do not keep a failed read

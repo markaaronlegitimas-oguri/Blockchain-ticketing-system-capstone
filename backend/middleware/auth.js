@@ -4,6 +4,11 @@
 
 const supabase = require('../supabaseClient'); // must use the SERVICE ROLE key
 
+// A token that was just verified is remembered for a short time, so a busy page does not call
+// Supabase twice on every request. A role change or a logout takes effect within this time.
+const AUTH_CACHE_MS = Number(process.env.AUTH_CACHE_MS || 30000);
+const authCache = new Map(); // token -> { at, profile }
+
 /**
  * requireAuth
  * Expects: Authorization: Bearer <supabase access_token>
@@ -15,6 +20,12 @@ async function requireAuth(req, res, next) {
 
   if (!token) {
     return res.status(401).json({ error: 'Missing or malformed Authorization header.' });
+  }
+
+  const cached = authCache.get(token);
+  if (cached && Date.now() - cached.at < AUTH_CACHE_MS) {
+    req.user = cached.profile;
+    return next();
   }
 
   // Ask Supabase Auth itself to validate the token — no need to verify JWTs by hand.
@@ -34,6 +45,11 @@ async function requireAuth(req, res, next) {
   if (profileError || !profile) {
     return res.status(403).json({ error: 'No profile found for this account.' });
   }
+
+  if (authCache.size > 500) {
+    for (const [k, v] of authCache) if (Date.now() - v.at >= AUTH_CACHE_MS) authCache.delete(k);
+  }
+  authCache.set(token, { at: Date.now(), profile });
 
   req.user = profile; // { id, full_name, email, role }
   return next();

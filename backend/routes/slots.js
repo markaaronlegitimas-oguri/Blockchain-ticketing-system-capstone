@@ -198,52 +198,61 @@ router.post('/bookings/:bookingId/confirm', requireAuth, async (req, res) => {
 
 // GET /api/sessions/:sessionId/seat-map
 // Seat map for every logged-in role (attendee, staff, organizer, admin).
-router.get('/sessions/:sessionId/seat-map', requireAuth, async (req, res) => {
-  try {
-    const { data: slots, error } = await supabase
-      .from('slots')
-      .select('id, slot_name, price, capacity, tier')
-      .eq('session_id', req.params.sessionId)
-      .order('tier', { ascending: true });
-    if (error) throw error;
+async function buildSeatMap(sessionId) {
+  const { data: slots, error } = await supabase
+    .from('slots')
+    .select('id, slot_name, price, capacity, tier')
+    .eq('session_id', sessionId)
+    .order('tier', { ascending: true });
+  if (error) throw error;
 
-    const { data: sesRow } = await supabase
-  .from('sessions')
-  .select('events(contract_address)')
-  .eq('id', req.params.sessionId)
-  .single();
+  const { data: sesRow } = await supabase
+    .from('sessions')
+    .select('events(contract_address)')
+    .eq('id', sessionId)
+    .single();
   const eventAddr = sesRow?.events?.contract_address || process.env.CONTRACT_ADDRESS;
   const eventChain = new ethers.Contract(eventAddr, contractArtifact.abi, provider);
   // one blockchain read is shared by everyone who opens the seat map within a few seconds
   const all = await getOrLoad(eventAddr, () => eventChain.getAllTickets());
 
-    const tiers = [];
-    for (const slot of slots) {
-      const seats = all
-        .filter((t) => Number(t.tier) === slot.tier)
-        .map((t) => ({
-          seat: Number(t.seat),
-          ticketId: Number(t.id),
-          status: STATUS_NAMES[Number(t.status)],
-        }))
-        .sort((a, b) => a.seat - b.seat);
-
-      // seats currently being paid for (10-minute holds) are shown as reserved
-      const { count } = await supabase
+  // seats currently being paid for (10-minute holds) are shown as reserved
+  const nowIso = new Date().toISOString();
+  const pendingCounts = await Promise.all(
+    slots.map((slot) =>
+      supabase
         .from('bookings')
         .select('id', { count: 'exact', head: true })
         .eq('slot_id', slot.id)
         .eq('status', 'pending')
-        .gt('expires_at', new Date().toISOString());
-      let toReserve = count || 0;
-      for (const s of seats) {
-        if (toReserve > 0 && s.status === 'available') { s.status = 'reserved'; toReserve--; }
-      }
+        .gt('expires_at', nowIso)
+    )
+  );
 
-      tiers.push({ slotId: slot.id, name: slot.slot_name, tier: slot.tier,
-                   price: slot.price, capacity: slot.capacity, seats });
+  const tiers = slots.map((slot, i) => {
+    const seats = all
+      .filter((t) => Number(t.tier) === slot.tier)
+      .map((t) => ({
+        seat: Number(t.seat),
+        ticketId: Number(t.id),
+        status: STATUS_NAMES[Number(t.status)],
+      }))
+      .sort((x, y) => x.seat - y.seat);
+    let toReserve = pendingCounts[i].count || 0;
+    for (const s of seats) {
+      if (toReserve > 0 && s.status === 'available') { s.status = 'reserved'; toReserve--; }
     }
-    res.json({ tiers });
+    return { slotId: slot.id, name: slot.slot_name, tier: slot.tier,
+             price: slot.price, capacity: slot.capacity, seats };
+  });
+  return { tiers };
+}
+
+router.get('/sessions/:sessionId/seat-map', requireAuth, async (req, res) => {
+  try {
+    // the finished seat map is kept for 3 seconds (and cleared after every purchase, cancel or check-in)
+    const data = await getOrLoad(`map:${req.params.sessionId}`, () => buildSeatMap(req.params.sessionId), 3000);
+    res.json(data);
   } catch (error) {
     console.error('[GET /seat-map]', error.message);
     res.status(500).json({ error: error.message });
